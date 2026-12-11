@@ -619,7 +619,7 @@ local function createWindow()
     frame.scrollBar:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 5, -2)
     frame.scrollBar:SetPoint("BOTTOMLEFT", frame.list, "BOTTOMRIGHT", 5, 2)
     local view = CreateScrollBoxListLinearView()
-    view:SetElementExtent(28)
+    view:SetElementExtent(32) -- Leave room around the 29-unit checkbox and its skinned border.
     view:SetElementInitializer("Frame", initializeRow)
     ScrollUtil.InitScrollBoxListWithScrollBar(frame.list, frame.scrollBar, view)
 
