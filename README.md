@@ -12,6 +12,8 @@ In **Current Character**, search the installed addon list, check or uncheck addo
 
 You can also make one-off changes while viewing a saved profile. **Apply & Reload** applies only the addons you changed, leaves the saved profile alone, and returns you to **Current Character** the next time you open the manager.
 
+Hover an addon to see its description near the cursor. The side panel shows what **Apply & Reload** would change: green `+` for addons to enable and red `−` for addons to disable. It stays hidden when there are no changes. Turn **Show changes** off to hide it and keep that preference.
+
 ## Reuse addon profiles
 
 Choose **Save… → Save as New Profile…** from **Current Character** to capture your list. Profiles are shared across your characters on the same client. Each profile is applied in this order:

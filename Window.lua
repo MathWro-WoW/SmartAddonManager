@@ -9,6 +9,7 @@ local frame, skin, db, catalog, character, class, scope, profileName, currentEdi
 local profileEdits = {}
 local inheritChoice = ns.INHERIT
 local scopeLabels = { base = "Baseline", class = "Class Overrides", character = "Character Overrides" }
+local changeRowHeight = 20
 
 local function hasEdits()
     return next(profileEdits) ~= nil
@@ -38,6 +39,37 @@ local function button(parent, text, width, onClick)
     return widget
 end
 
+local function plainTitle(label)
+    return label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|r", "")
+end
+
+local function showAddonTooltip(widget)
+    local row = widget.addonRow or widget
+    local entry = row:GetElementData()
+    local info = catalog[entry.name]
+    GameTooltip:SetOwner(row, "ANCHOR_CURSOR_RIGHT", 8, 0)
+    GameTooltip:SetText(info and info.title or entry.name)
+    if info then
+        if info.notes and info.notes ~= "" then
+            GameTooltip:AddLine(info.notes, 1, 1, 1, true)
+        end
+        if info.title ~= entry.name then GameTooltip:AddLine(entry.name) end
+    else
+        GameTooltip:AddLine("Not installed. The saved choice is kept.", 1, 0.82, 0, true)
+    end
+    GameTooltip:Show()
+end
+
+local function hideAddonTooltip(widget)
+    if GameTooltip:IsOwned(widget.addonRow or widget) then GameTooltip:Hide() end
+end
+
+local function bindAddonTooltip(widget)
+    widget:SetScript("OnEnter", showAddonTooltip)
+    widget:SetScript("OnLeave", hideAddonTooltip)
+    widget:SetScript("OnHide", hideAddonTooltip)
+end
+
 local function skinRow(row)
     if not skin or row.skinned then return end
     row.skinned = true
@@ -47,6 +79,24 @@ local function skinRow(row)
     skin.Font(row.state)
 end
 
+local function skinChangeRow(row)
+    if not skin or row.skinned then return end
+    row.skinned = true
+    skin.Font(row.label)
+end
+
+local function skinChanges()
+    local panel = frame.changes
+    if not panel or panel.skinned then return end
+    panel.skinned = true
+    skin.Inset(panel)
+    skin.Panel(panel, { inset = true })
+    skin.Font(panel.heading)
+    panel.heading:SetTextColor(skin.GetAccentColor())
+    skin.ScrollBar(panel.scrollBar)
+    panel.list:ForEachFrame(skinChangeRow)
+end
+
 local function skinWindow()
     skin.Shell(frame, { bottomBar = 45 })
     skin.Inset(frame.Inset)
@@ -54,6 +104,8 @@ local function skinWindow()
     skin.Dropdown(frame.profile)
     skin.Dropdown(frame.scope)
     skin.EditBox(frame.search)
+    skin.Checkbox(frame.showChanges)
+    skin.Font(frame.showChanges.Text)
     skin.ScrollBar(frame.scrollBar)
     skin.Dropdown(frame.save)
     skin.Button(frame.delete)
@@ -63,11 +115,97 @@ local function skinWindow()
     skin.Font(frame.help)
     skin.Font(frame.empty)
     skin.Font(frame.summary)
-    local function accentHeading() frame.heading:SetTextColor(skin.GetAccentColor()) end
+    local function accentHeading()
+        local r, g, b = skin.GetAccentColor()
+        frame.heading:SetTextColor(r, g, b)
+        if frame.changes then frame.changes.heading:SetTextColor(r, g, b) end
+    end
     skin.Font(frame.heading)
     accentHeading()
     skin.OnLooksChanged(accentHeading)
     frame.list:ForEachFrame(skinRow)
+    skinChanges()
+end
+
+local function createChangesPanel()
+    local panel = CreateFrame("Frame", nil, frame, "InsetFrameTemplate")
+    panel:SetWidth(232)
+    panel:SetClampedToScreen(true)
+    panel.heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    panel.heading:SetPoint("TOPLEFT", 12, -10)
+    panel.heading:SetText("Changes to this character")
+
+    panel.list = CreateFrame("Frame", nil, panel, "WowScrollBoxList")
+    panel.list:SetPoint("TOPLEFT", 10, -28)
+    panel.list:SetPoint("BOTTOMRIGHT", -24, 9)
+    panel.scrollBar = CreateFrame("EventFrame", nil, panel, "MinimalScrollBar")
+    panel.scrollBar:SetPoint("TOPLEFT", panel.list, "TOPRIGHT", 3, 0)
+    panel.scrollBar:SetPoint("BOTTOMLEFT", panel.list, "BOTTOMRIGHT", 3, 0)
+
+    local view = CreateScrollBoxListLinearView()
+    view:SetElementExtent(changeRowHeight)
+    view:SetElementInitializer("Frame", function(row, entry)
+        if not row.label then
+            row.label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            row.label:SetPoint("LEFT")
+            row.label:SetPoint("RIGHT")
+            row.label:SetJustifyH("LEFT")
+            row.label:SetWordWrap(false)
+            row:EnableMouse(true)
+            bindAddonTooltip(row)
+        end
+        skinChangeRow(row)
+        row.label:SetText((entry.added and "+ " or "- ") .. entry.label)
+        local color = entry.added and GREEN_FONT_COLOR or RED_FONT_COLOR
+        row.label:SetTextColor(color:GetRGB())
+    end)
+    ScrollUtil.InitScrollBoxListWithScrollBar(panel.list, panel.scrollBar, view)
+    frame.changes = panel
+    if skin then skinChanges() end
+    return panel
+end
+
+local function positionChanges()
+    local panel = frame.changes
+    if not panel or not panel:IsShown() then return end
+    panel:ClearAllPoints()
+    local right = frame:GetRight()
+    local rightRoom = right and UIParent:GetWidth() - right
+    if rightRoom and rightRoom < panel:GetWidth() + 8 and frame:GetLeft() > rightRoom then
+        panel:SetPoint("TOPRIGHT", frame, "TOPLEFT", -8, -24)
+    else
+        panel:SetPoint("TOPLEFT", frame, "TOPRIGHT", 8, -24)
+    end
+end
+
+local function refreshChanges(plan)
+    local count = #plan.enable + #plan.disable
+    if db.hideChanges or count == 0 then
+        if frame.changes then frame.changes:Hide() end
+        return
+    end
+
+    local entries = {}
+    local function addGroup(names, added)
+        for _, name in ipairs(names) do
+            local label = plainTitle(catalog[name].title)
+            entries[#entries + 1] = { name = name, label = label, sortKey = label:lower(), added = added }
+        end
+    end
+    addGroup(plan.disable, false)
+    addGroup(plan.enable, true)
+    table.sort(entries, function(a, b)
+        if a.added ~= b.added then return not a.added end
+        if a.sortKey == b.sortKey then return a.name < b.name end
+        return a.sortKey < b.sortKey
+    end)
+
+    local panel = frame.changes or createChangesPanel()
+    local keepScroll = panel:IsShown() and ScrollBoxConstants.RetainScrollPosition
+    panel:SetHeight(37 + math.min(count, 10) * changeRowHeight)
+    panel:Show()
+    positionChanges()
+    panel.list:SetDataProvider(CreateDataProvider(entries), keepScroll)
 end
 
 local function planMessage(plan)
@@ -108,6 +246,7 @@ local function refreshSummary(message, effective)
         if changes and inCombat then message = message .. " Unavailable in combat." end
     end
     frame.summary:SetText(message)
+    refreshChanges(plan)
     return plan, changes
 end
 
@@ -122,7 +261,7 @@ local function refreshRows(keepScroll)
         if seen[name] then return end
         seen[name] = true
         local label = info and info.title or name
-        local sortKey = label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower()
+        local sortKey = plainTitle(label):lower()
         if sortKey:find(query, 1, true) or name:lower():find(query, 1, true) then
             local enabled, override
             if profile then
@@ -254,16 +393,9 @@ local function initializeRow(row, entry)
         row.title:SetJustifyH("LEFT")
         row.title:SetWordWrap(false)
         row:EnableMouse(true)
-        row:SetScript("OnEnter", function(self)
-            local data = self:GetElementData()
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(data.label)
-            if data.label ~= data.name then GameTooltip:AddLine(data.name) end
-            if data.missing then GameTooltip:AddLine("Not installed. The saved choice is kept.", 1, 0.82, 0, true) end
-            GameTooltip:Show()
-        end)
-        row:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
-        row:SetScript("OnHide", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+        row.check.addonRow = row
+        bindAddonTooltip(row)
+        bindAddonTooltip(row.check)
     end
     skinRow(row)
     row.title:SetText(entry.label)
@@ -398,7 +530,10 @@ local function createWindow()
     frame:SetMovable(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        positionChanges()
+    end)
     frame.TitleText:SetText(title)
     tinsert(UISpecialFrames, frame:GetName())
 
@@ -455,6 +590,15 @@ local function createWindow()
         menu:CreateRadio("Class: " .. UnitClass("player"), selected, selectLayer, "class")
         menu:CreateRadio("Character: " .. UnitName("player"), selected, selectLayer, "character")
     end)
+    frame.showChanges = CreateFrame("CheckButton", nil, frame, "CheckboxWithLabelTemplate")
+    frame.showChanges:SetPoint("TOPLEFT", 257, -75)
+    frame.showChanges.Text:SetText("Show changes")
+    frame.showChanges:SetHitRectInsets(0, -90, 0, 0)
+    frame.showChanges:SetChecked(not db.hideChanges)
+    frame.showChanges:SetScript("OnClick", function(self)
+        db.hideChanges = not self:GetChecked() or nil
+        refreshSummary()
+    end)
     frame.search = CreateFrame("EditBox", nil, frame, "SearchBoxTemplate")
     frame.search:SetSize(183, 23)
     frame.search:SetPoint("TOPRIGHT", -22, -77)
@@ -487,8 +631,14 @@ local function createWindow()
     frame.summary:SetJustifyH("LEFT")
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
-    frame:SetScript("OnEvent", function(self)
-        if self:IsShown() then refreshSummary() end
+    frame:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    frame:SetScript("OnEvent", function(self, event)
+        if not self:IsShown() then return end
+        if event == "DISPLAY_SIZE_CHANGED" then
+            positionChanges()
+        else
+            refreshSummary()
+        end
     end)
     frame:SetScript("OnHide", function()
         frame.search:ClearFocus()

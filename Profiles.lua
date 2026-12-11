@@ -9,10 +9,11 @@ end
 function ns.ReadCatalog(character)
     local catalog = {}
     for i = 1, C_AddOns.GetNumAddOns() do
-        local name, title, _, _, _, security = C_AddOns.GetAddOnInfo(i)
+        local name, title, notes, _, _, security = C_AddOns.GetAddOnInfo(i)
         if name ~= addonName and name:sub(1, 9) ~= "Blizzard_" and security ~= "SECURE" and security ~= "BANNED" then
             catalog[name] = {
                 title = title ~= "" and title or name,
+                notes = notes,
                 enabled = C_AddOns.GetAddOnEnableState(name, character) > 0,
                 deps = { C_AddOns.GetAddOnDependencies(name) },
             }
