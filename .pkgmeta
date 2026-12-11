@@ -1,0 +1,11 @@
+package-as: SmartAddonManager
+
+ignore:
+  - .pkgmeta
+  - .gitignore
+  - .gitattributes
+  - .github
+  - .agents
+  - AGENTS.md
+  - CLAUDE.md
+  - tests
