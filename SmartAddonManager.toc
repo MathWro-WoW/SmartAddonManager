@@ -1,0 +1,9 @@
+## Interface: 16001, 120105, 120107
+## Title: Smart Addon Manager
+## Notes: Manage addons and save layered profiles. Open from the game menu or with /sam.
+## Version: 1.0.0
+## SavedVariables: SmartAddonManagerDB
+## OptionalDeps: EllesmereUI, Blizzard_GameMenu
+
+Profiles.lua
+Window.lua
