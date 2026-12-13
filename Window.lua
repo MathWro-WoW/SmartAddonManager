@@ -44,8 +44,9 @@ end
 local function appliedProfileLabel(applied)
     if not applied then return "Active profile: None" end
     local profile = db.profiles[applied.name]
-    local classOverrides = ns.Layer(profile, "class", class)
-    local characterOverrides = ns.Layer(profile, "character", character)
+    local classLayer, characterLayer = ns.VariantLayers(applied.variant, class, character)
+    local classOverrides = ns.Layer(profile, "class", classLayer)
+    local characterOverrides = ns.Layer(profile, "character", characterLayer)
     local label = "Active profile: " .. applied.name .. " — " .. layerLabel("base")
     if changesInheritedChoices(classOverrides, profile.base) then label = label .. " + " .. layerLabel("class") end
     if changesInheritedChoices(characterOverrides, profile.base, classOverrides) then
@@ -271,8 +272,7 @@ local function planMessage(plan)
 end
 
 local function resolveSelection(profile)
-    local classLayer = scope ~= "base" and class or nil
-    local characterLayer = scope == "character" and character or nil
+    local classLayer, characterLayer = ns.VariantLayers(scope, class, character)
     return ns.Resolve(profile, classLayer, characterLayer, scope, hasEdits() and profileEdits or nil), classLayer, characterLayer
 end
 
@@ -286,15 +286,23 @@ local function refreshSummary(message, effective)
         local selected = effective or resolveSelection(profile)
         plan = ns.PlanChanges(catalog, profileEdits, selected)
     elseif profile then
-        plan = ns.Plan(profile, class, character, catalog)
+        local classLayer, characterLayer = ns.VariantLayers(scope, class, character)
+        plan = ns.Plan(profile, classLayer, characterLayer, catalog)
     else
         plan = ns.PlanChanges(catalog, currentEdits)
     end
     local changes = #plan.enable + #plan.disable > 0
     local handoff = edited and not changes
     local applied = appliedProfile()
-    local useProfile = profile and not edited and not changes and (not applied or applied.name ~= profileName)
+    local useProfile = profile and not edited and not changes
+        and (not applied or applied.name ~= profileName or (applied.variant or "character") ~= scope)
     frame.activeProfileLabel:SetText(appliedProfileLabel(applied))
+    if profile then
+        frame.help:SetText(edited and "Apply edits without saving, or use Save… to update this layer."
+            or "Apply uses the selected variant. Save… updates only this layer.")
+    else
+        frame.help:SetText("Save this character's list to a profile, or apply these changes directly.")
+    end
     frame.apply:SetText(handoff and "Use Current Character" or useProfile and "Use Profile" or "Apply & Reload")
     frame.apply:SetEnabled(handoff or useProfile or (changes and not inCombat))
     if not message then
@@ -372,8 +380,6 @@ local function showSelection()
     frame.scope:SetShown(selected)
     frame.delete:SetShown(selected)
     frame.save:GenerateMenu()
-    frame.help:SetText(selected and "Apply edits to this character without saving, or use Save… to update the profile."
-        or "Save this character's list to a profile, or apply these changes directly.")
     frame.heading:SetText(selected and "Viewing layer: " .. layerLabel(scope) or "Installed addons")
     refreshSummary(nil, refreshRows())
 end
@@ -556,7 +562,7 @@ StaticPopupDialogs[applyDialog] = {
     OnAccept = function(_, request)
         local ok, message = ns.Apply(request.plan, character)
         if ok then
-            ns.TrackProfile(db, character, request.name, catalog, request.viewLayer)
+            ns.TrackProfile(db, character, request.name, catalog, request.variant)
             ReloadUI()
         else
             catalog = ns.ReadCatalog(character)
@@ -575,14 +581,14 @@ local function confirmApply()
             selectProfile(nil)
         elseif useProfile then
             ns.TrackProfile(db, character, profileName, catalog, scope)
-            refreshSummary("This character is now using " .. profileName .. ".")
+            refreshSummary(("Now using %s (%s)."):format(profileName, ns.VariantLabel(scope)))
         end
         return
     end
     if InCombatLockdown() then return end
 
     local oneOff = hasEdits() or not profileName
-    local target = oneOff and "these addon changes" or ('profile "%s"'):format(profileName)
+    local target = oneOff and "these addon changes" or ('profile "%s" (%s)'):format(profileName, ns.VariantLabel(scope))
     local text = ("Apply %s to this character and reload the UI?\n\n%s"):format(target, planMessage(plan))
     if oneOff then
         text = text .. "\n\nThe manager will return to Current Character. Saved profiles won't change."
@@ -594,7 +600,7 @@ local function confirmApply()
         if #plan.missing > 5 then list = list .. (" and %d more"):format(#plan.missing - 5) end
         text = text .. "\n\nNot installed (saved choices are kept): " .. list
     end
-    StaticPopup_Show(applyDialog, text, nil, { plan = plan, name = not oneOff and profileName or nil, viewLayer = scope })
+    StaticPopup_Show(applyDialog, text, nil, { plan = plan, name = not oneOff and profileName or nil, variant = scope })
 end
 
 local function createWindow()
@@ -627,7 +633,8 @@ local function createWindow()
         local function selected(value) return value == profileName end
         local function pickProfile(value)
             local applied = appliedProfile()
-            requestSelection(value, applied and applied.name == value and applied.viewLayer or "base")
+            local remembered = applied and applied.name == value and (applied.viewLayer or applied.variant)
+            requestSelection(value, value and (remembered or "character") or "base")
         end
         menu:CreateRadio("Current Character", selected, pickProfile)
         for _, name in ipairs(profileNames()) do
@@ -753,7 +760,7 @@ local function openWindow()
     if not hasEdits() then
         local applied = appliedProfile()
         profileName = applied and applied.name
-        scope = applied and applied.viewLayer or "base"
+        scope = applied and (applied.viewLayer or applied.variant or "character") or "base"
         currentEdits = {}
     end
     if not frame then createWindow() end

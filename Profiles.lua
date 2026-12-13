@@ -65,6 +65,17 @@ function ns.CopyProfile(profiles, input, source)
     return name
 end
 
+local variantLabels = { base = "Baseline only", class = "Baseline + Class", character = "Baseline + Class + Character" }
+
+function ns.VariantLabel(variant)
+    return variantLabels[variant] or variantLabels.character
+end
+
+function ns.VariantLayers(variant, class, character)
+    if variant == "base" then return nil, nil end
+    return class, variant ~= "class" and character or nil
+end
+
 function ns.Layer(profile, scope, key)
     if scope == "base" then return profile.base end
     return profile[scope][key]

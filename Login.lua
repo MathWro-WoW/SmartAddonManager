@@ -2,7 +2,7 @@ local _, ns = ...
 local dialog = "SMARTADDONMANAGER_PROFILE_DRIFT"
 local dismissed
 
-function ns.TrackProfile(db, character, name, catalog, viewLayer)
+function ns.TrackProfile(db, character, name, catalog, variant)
     if not name then
         if db.appliedProfiles then db.appliedProfiles[character] = nil end
         return
@@ -10,7 +10,7 @@ function ns.TrackProfile(db, character, name, catalog, viewLayer)
     local seen = {}
     for addon in pairs(catalog) do seen[addon] = true end
     db.appliedProfiles = db.appliedProfiles or {}
-    db.appliedProfiles[character] = { name = name, seen = seen, viewLayer = viewLayer }
+    db.appliedProfiles[character] = { name = name, seen = seen, variant = variant, viewLayer = variant }
 end
 
 function ns.DismissLoginPrompt()
@@ -35,7 +35,8 @@ local function showPrompt()
 
     local className, class = UnitClass("player")
     local catalog = ns.ReadCatalog(character)
-    local plan = ns.Plan(profile, class, character, catalog)
+    local classLayer, characterLayer = ns.VariantLayers(tracked.variant, class, character)
+    local plan = ns.Plan(profile, classLayer, characterLayer, catalog)
     local pending, addon
     for _, name in ipairs(plan.disable) do
         if not tracked.seen[name] or (tracked.pending and tracked.pending[name]) then
@@ -48,7 +49,7 @@ local function showPrompt()
     tracked.pending = pending
 
     if #plan.enable + #plan.disable == 0 then return end
-    local text = ('Your enabled addons differ from the saved profile "%s".'):format(tracked.name)
+    local text = ('Your enabled addons differ from "%s" (%s).'):format(tracked.name, ns.VariantLabel(tracked.variant))
     if addon then text = text .. ("\n\nNew addon enabled: %s"):format(catalog[addon].title) end
     StaticPopup_Show(dialog, text, nil, {
         addon = addon, character = character, class = class, className = className, tracked = tracked, plan = plan,
@@ -87,10 +88,14 @@ StaticPopupDialogs[dialog] = {
             C_Timer.After(0, showPrompt)
         end
         MenuUtil.CreateContextMenu(popup:GetButton(3), function(_, menu)
-            local characterExcludes = excludes("character", target.character)
-            menu:CreateButton("Baseline", save, "base"):SetEnabled(not characterExcludes and not excludes("class", target.class))
-            menu:CreateButton("Class: " .. target.className, save, "class"):SetEnabled(not characterExcludes)
-            menu:CreateButton("Character: " .. UnitName("player"), save, "character")
+            local classLayer, characterLayer = ns.VariantLayers(target.tracked.variant, target.class, target.character)
+            local classExcludes = classLayer and excludes("class", classLayer)
+            local characterExcludes = characterLayer and excludes("character", characterLayer)
+            menu:CreateButton("Baseline", save, "base"):SetEnabled(not characterExcludes and not classExcludes)
+            local classLabel = "Class: " .. target.className .. (classLayer and "" or " (other variant)")
+            local characterLabel = "Character: " .. UnitName("player") .. (characterLayer and "" or " (other variant)")
+            menu:CreateButton(classLabel, save, "class"):SetEnabled(not characterExcludes)
+            menu:CreateButton(characterLabel, save, "character")
         end)
     end,
 }

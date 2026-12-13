@@ -134,6 +134,42 @@ local function setup()
     reloads, addonWrites, inCombat = 0, 0, false
 end
 
+for _, variant in ipairs({ "base", "class", "character" }) do
+    setup()
+    guid = "paladin"
+    loadAddon()
+    ns.TrackProfile(SmartAddonManagerDB, guid, "Daily", ns.ReadCatalog(guid), variant)
+    local includesClass, includesCharacter = variant ~= "base", variant == "character"
+    enabled = { Bags = false, PallyPower = includesClass, PaladinLib = includesClass, Gather = includesCharacter }
+    login()
+    assert(popup and popup.changes == "+ Bags" and not popup.canAdd,
+        "login must only preview changes for the applied variant: " .. variant)
+    click("OnAccept")
+    assert(enabled.Bags and enabled.PallyPower == includesClass and enabled.Gather == includesCharacter
+        and enabled.PaladinLib == includesClass and reloads == 1, "restore must not switch the applied variant: " .. variant)
+    login()
+    assert(not popup, "a restored variant must not trigger another prompt")
+end
+
+setup()
+guid = "paladin"
+loadAddon()
+ns.TrackProfile(SmartAddonManagerDB, guid, "Daily", ns.ReadCatalog(guid), "base")
+enabled = { Bags = true, MapPins = true }
+installed[#installed + 1] = "NewPins"
+enabled.NewPins = true
+personal.character.paladin.NewPins = false
+login()
+assert(popup and popup.canAdd and popup.changes == "- MapPins|- NewPins", "Baseline must not restore unused overrides")
+click("OnAlt")
+assert(menu.Baseline.enabled, "an exclusion outside the active variant must not block saving to Baseline")
+menu["Class: Paladin (other variant)"].pick()
+flushTimers()
+assert(personal.class.PALADIN.NewPins and not personal.base.NewPins and enabled.NewPins and addonWrites == 0,
+    "saving to another variant may change the saved layer but must not switch variants or change live addon flags")
+assert(popup and not popup.canAdd and popup.changes == "- MapPins|- NewPins",
+    "saving to a different variant must not remove the addon from the active variant's restore preview")
+
 setup()
 guid = "returning-alt"
 loadAddon()
@@ -234,4 +270,4 @@ enabled.SecondAddon = true
 login()
 assert(not popup, "returning to Current Character must stop tracking that character")
 
-print("Login popup tests passed: returning alt, full changes preview, new addons, restore, deferral, three layers, overrides, combat, and tracking")
+print("Login popup tests passed: saved variants, returning alt, changes preview, new addons, restore, deferral, overrides, combat, and tracking")
