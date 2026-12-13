@@ -31,12 +31,26 @@ local function layerLabel(layer)
     return "Baseline"
 end
 
+local function changesInheritedChoices(layer, base, classOverrides)
+    if not layer then return false end
+    for addon, enabled in pairs(layer) do
+        local inherited = classOverrides and classOverrides[addon]
+        if inherited == nil then inherited = base[addon] end
+        if enabled ~= (inherited == true) then return true end
+    end
+    return false
+end
+
 local function appliedProfileLabel(applied)
     if not applied then return "Active profile: None" end
     local profile = db.profiles[applied.name]
+    local classOverrides = ns.Layer(profile, "class", class)
+    local characterOverrides = ns.Layer(profile, "character", character)
     local label = "Active profile: " .. applied.name .. " — " .. layerLabel("base")
-    if ns.Layer(profile, "class", class) then label = label .. " + " .. layerLabel("class") end
-    if ns.Layer(profile, "character", character) then label = label .. " + " .. layerLabel("character") end
+    if changesInheritedChoices(classOverrides, profile.base) then label = label .. " + " .. layerLabel("class") end
+    if changesInheritedChoices(characterOverrides, profile.base, classOverrides) then
+        label = label .. " + " .. layerLabel("character")
+    end
     return label
 end
 
