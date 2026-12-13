@@ -15,8 +15,13 @@ local function hasEdits()
     return next(profileEdits) ~= nil
 end
 
-local function activeProfile()
+local function viewedProfile()
     return db.profiles[profileName]
+end
+
+local function appliedProfileName()
+    local applied = db.appliedProfiles and db.appliedProfiles[character]
+    if applied and db.profiles[applied.name] then return applied.name end
 end
 
 local function profileNames()
@@ -115,11 +120,14 @@ local function skinWindow()
     skin.Button(frame.apply)
     if frame.appearance then skin.Button(frame.appearance) end
     skin.Font(frame.TitleText)
+    skin.Font(frame.activeProfileLabel)
     skin.Font(frame.help)
     skin.Font(frame.empty)
     skin.Font(frame.summary)
     local function accentHeading()
-        frame.heading:SetTextColor(skin.GetAccentColor())
+        local r, g, b = skin.GetAccentColor()
+        frame.activeProfileLabel:SetTextColor(r, g, b)
+        frame.heading:SetTextColor(r, g, b)
     end
     skin.Font(frame.heading)
     accentHeading()
@@ -241,7 +249,7 @@ end
 local function refreshSummary(message, effective)
     local inCombat = InCombatLockdown()
     if frame.appearance then frame.appearance:SetEnabled(not inCombat) end
-    local profile = activeProfile()
+    local profile = viewedProfile()
     local edited = hasEdits()
     local plan
     if edited then
@@ -254,8 +262,9 @@ local function refreshSummary(message, effective)
     end
     local changes = #plan.enable + #plan.disable > 0
     local handoff = edited and not changes
-    local tracked = db.appliedProfiles and db.appliedProfiles[character]
-    local useProfile = profile and not edited and not changes and (not tracked or tracked.name ~= profileName)
+    local applied = appliedProfileName()
+    local useProfile = profile and not edited and not changes and applied ~= profileName
+    frame.activeProfileLabel:SetText("Active profile: " .. (applied or "None"))
     frame.apply:SetText(handoff and "Use Current Character" or useProfile and "Use Profile" or "Apply & Reload")
     frame.apply:SetEnabled(handoff or useProfile or (changes and not inCombat))
     if not message then
@@ -270,7 +279,7 @@ local function refreshSummary(message, effective)
 end
 
 local function refreshRows(keepScroll)
-    local profile = activeProfile()
+    local profile = viewedProfile()
     local entries, seen = {}, {}
     local effective, classLayer, characterLayer
     if profile then effective, classLayer, characterLayer = resolveSelection(profile) end
@@ -326,7 +335,7 @@ end
 
 local function showSelection()
     dismissDialogs()
-    local selected = activeProfile() ~= nil
+    local selected = viewedProfile() ~= nil
     frame.profile:SetEnabled(next(db.profiles) ~= nil)
     frame.scope:SetShown(selected)
     frame.delete:SetShown(selected)
@@ -338,7 +347,6 @@ local function showSelection()
 end
 
 local function selectProfile(name, layer)
-    db.selected = name
     profileName = name
     scope = layer or "base"
     frame.profile:GenerateMenu()
@@ -372,13 +380,13 @@ end
 
 local function saveEdits()
     if not hasEdits() then return end
-    commitEdits(activeProfile())
+    commitEdits(viewedProfile())
     discardEdits()
 end
 
 local function stageChoice(row, choice)
     StaticPopup_Hide(applyDialog)
-    local profile, name = activeProfile(), row:GetElementData().name
+    local profile, name = viewedProfile(), row:GetElementData().name
     if profile then
         local hadEdits = hasEdits()
         local layer = ns.Layer(profile, scope, layerKey())
@@ -434,7 +442,7 @@ StaticPopupDialogs[discardDialog] = {
 }
 
 local function confirmSaveAs()
-    local text = activeProfile() and "Save a new copy of this profile, including your edits to the selected layer:"
+    local text = viewedProfile() and "Save a new copy of this profile, including your edits to the selected layer:"
         or "Save the Current Character list, including unapplied checkbox changes, as a new profile:"
     StaticPopup_Show(captureDialog, text)
 end
@@ -457,7 +465,7 @@ StaticPopupDialogs[captureDialog] = {
     end,
     EditBoxOnEscapePressed = function() StaticPopup_Hide(captureDialog) end,
     OnAccept = function(self)
-        local profile = activeProfile()
+        local profile = viewedProfile()
         local input = self:GetEditBox():GetText()
         local name
         if profile then
@@ -507,7 +515,6 @@ StaticPopupDialogs[applyDialog] = {
         local ok, message = ns.Apply(request.plan, character)
         if ok then
             ns.TrackProfile(db, character, request.name, catalog)
-            if not request.name then db.selected = nil end
             ReloadUI()
         else
             catalog = ns.ReadCatalog(character)
@@ -635,14 +642,19 @@ local function createWindow()
         if frame:IsShown() then refreshRows() end
     end)
 
+    frame.activeProfileLabel = frame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    frame.activeProfileLabel:SetPoint("TOPLEFT", 22, -110)
+    frame.activeProfileLabel:SetPoint("TOPRIGHT", -22, -110)
+    frame.activeProfileLabel:SetJustifyH("LEFT")
+    frame.activeProfileLabel:SetWordWrap(false)
     frame.help = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    frame.help:SetPoint("TOPLEFT", 22, -110)
+    frame.help:SetPoint("TOPLEFT", 22, -128)
     frame.heading = frame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    frame.heading:SetPoint("TOPLEFT", 25, -140)
+    frame.heading:SetPoint("TOPLEFT", 25, -155)
     frame.empty = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     frame.empty:SetPoint("CENTER")
     frame.list = CreateFrame("Frame", nil, frame, "WowScrollBoxList")
-    frame.list:SetPoint("TOPLEFT", 20, -159)
+    frame.list:SetPoint("TOPLEFT", 20, -174)
     frame.list:SetPoint("BOTTOMRIGHT", -38, 53)
     frame.scrollBar = CreateFrame("EventFrame", nil, frame, "MinimalScrollBar")
     frame.scrollBar:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 5, -2)
@@ -684,7 +696,7 @@ if EllesmereUI and EllesmereUI.RegisterSkin then
     end)
 end
 
-local function openWindow(fromGameMenu)
+local function openWindow()
     character = UnitGUID("player")
     if not character then return end
     ns.DismissLoginPrompt()
@@ -693,7 +705,7 @@ local function openWindow(fromGameMenu)
     db = SmartAddonManagerDB
     catalog = ns.ReadCatalog(character)
     if not hasEdits() then
-        profileName = not fromGameMenu and db.selected or nil
+        profileName = appliedProfileName()
         scope = "base"
         currentEdits = {}
     end
@@ -709,14 +721,14 @@ SLASH_SMARTADDONMANAGER1 = "/sam"
 SLASH_SMARTADDONMANAGER2 = "/smartaddonmanager"
 SlashCmdList.SMARTADDONMANAGER = function()
     if frame and frame:IsShown() then frame:Hide(); return end
-    openWindow(false)
+    openWindow()
 end
 
 if GameMenuFrame and GameMenuFrame.InitButtons then
     local function openFromGameMenu()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
         HideUIPanel(GameMenuFrame)
-        openWindow(true)
+        openWindow()
     end
 
     -- The game rebuilds and reuses these buttons whenever the pause menu opens.
