@@ -22,7 +22,7 @@ Choose **Save… → Save as New Profile…** from **Current Character** to capt
 2. **Class**: additions or exclusions for every character of that class. For example, enable PallyPower for Paladins.
 3. **Character**: additions or exclusions for one character. For example, enable gathering addons on your gatherer.
 
-Select a profile and a layer to edit it. Use **Inherit** to remove a class or character override. Edits are not saved automatically: **Save…** can save just the selected layer or save a copy as a new profile. To load the complete saved profile, select it and choose **Apply & Reload** without making edits. Required dependencies can be enabled when loading a saved profile, and missing addons remain recorded in it.
+Select a profile and a layer to edit it. Class and character views list overrides first as **Enabled here** or **Disabled here**, followed by inherited choices. Use **Inherit** to remove an override. Edits are not saved automatically: **Save…** can save just the selected layer or save a copy as a new profile. To load the complete saved profile, select it and choose **Apply & Reload** without making edits. Required dependencies can be enabled when loading a saved profile, and missing addons remain recorded in it.
 
 **Esc → AddOns** and `/sam` open on the profile applied to this character, or **Current Character** if none is applied. **Active profile** lists the baseline and any layers that change inherited addon choices for this class and character. **Viewing layer** names the layer you're editing, even if everything in it is inherited. The manager remembers that view without changing which layers are applied.
 

@@ -346,6 +346,8 @@ local function refreshRows(keepScroll)
         addSaved(profile.character[characterLayer])
     end
     table.sort(entries, function(a, b)
+        local aOverride, bOverride = a.override == true, b.override == true
+        if aOverride ~= bOverride then return aOverride end
         if a.sortKey == b.sortKey then return a.name < b.name end
         return a.sortKey < b.sortKey
     end)
@@ -461,7 +463,15 @@ local function initializeRow(row, entry)
     row.check:SetChecked(entry.enabled == true)
     row.check:SetEnabled(not entry.missing or entry.enabled == true)
     row.inherit:SetShown(entry.override == true)
-    row.state:SetText(entry.missing and "Not installed" or (scope ~= "base" and not entry.override and "Inherited" or ""))
+    local state = ""
+    if entry.missing then
+        state = "Not installed"
+    elseif entry.override then
+        state = entry.enabled and "Enabled here" or "Disabled here"
+    elseif scope ~= "base" then
+        state = "Inherited"
+    end
+    row.state:SetText(state)
 end
 
 StaticPopupDialogs[discardDialog] = {
