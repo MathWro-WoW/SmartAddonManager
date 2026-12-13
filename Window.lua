@@ -172,7 +172,7 @@ local function createChangesPanel(parent, width)
     panel:SetWidth(width)
     panel.heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     panel.heading:SetPoint("TOPLEFT", 12, -10)
-    panel.heading:SetText("Changes to this character")
+    panel.heading:SetText("Changes if applied")
 
     panel.list = CreateFrame("Frame", nil, panel, "WowScrollBoxList")
     panel.list:SetPoint("TOPLEFT", 10, -28)
