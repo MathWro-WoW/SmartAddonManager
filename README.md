@@ -24,10 +24,20 @@ Choose **Save… → Save as New Profile…** from **Current Character** to capt
 
 Select a profile and a layer to edit it. Use **Inherit** to remove a class or character override. Edits are not saved automatically: **Save…** can save just the selected layer or save a copy as a new profile. To load the complete saved profile, select it and choose **Apply & Reload** without making edits. Required dependencies can be enabled when loading a saved profile, and missing addons remain recorded in it.
 
+## Newly installed addons
+
+Apply a saved profile on each character you want to track. If the character already matches the profile, choose **Use Profile** instead. Browsing a profile does not make it active, and applying one-off changes switches that character back to untracked.
+
+When an addon is newly installed and enabled outside that character's active profile, the login popup offers three choices:
+
+- **Restore & Reload** reapplies the saved baseline, class, and character layers. This restores the full profile, not just the newly installed addon.
+- **Add to Profile…** keeps the addon enabled and saves it to **Baseline**, **Class**, or **Character** without reloading. A layer that would be overridden by a more specific exclusion is unavailable. You can decide separately for each new addon.
+- **Leave for Now** changes nothing and offers the remaining addons again on the next login or reload.
+
 ## Appearance
 
 The default look uses Blizzard controls. With EllesmereUI's Blizzard Skins+ enabled, Smart Addon Manager follows your existing theme and accent color when third-party skinning is enabled. To go back to Blizzard styling, open **Skin Settings…**, turn off **SmartAddonManager** under **Third-Party Addons**, and reload.
 
 ## Development
 
-Run `lua tests/profiles.lua` with Lua 5.1. A new stable `## Version:` in `SmartAddonManager.toc` pushed to `main` creates a version tag and dispatches the GitHub release workflow. The release workflow can also run for a pushed tag or be started manually for an existing tag.
+Run `lua tests/profiles.lua` and `lua tests/login.lua` with Lua 5.1. A new stable `## Version:` in `SmartAddonManager.toc` pushed to `main` creates a version tag and dispatches the GitHub release workflow. The release workflow can also run for a pushed tag or be started manually for an existing tag.

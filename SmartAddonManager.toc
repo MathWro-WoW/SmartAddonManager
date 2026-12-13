@@ -6,4 +6,5 @@
 ## OptionalDeps: EllesmereUI, Blizzard_GameMenu
 
 Profiles.lua
+Login.lua
 Window.lua

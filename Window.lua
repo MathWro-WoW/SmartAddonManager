@@ -237,8 +237,10 @@ local function refreshSummary(message, effective)
     end
     local changes = #plan.enable + #plan.disable > 0
     local handoff = edited and not changes
-    frame.apply:SetText(handoff and "Use Current Character" or "Apply & Reload")
-    frame.apply:SetEnabled(handoff or (changes and not inCombat))
+    local tracked = db.appliedProfiles and db.appliedProfiles[character]
+    local useProfile = profile and not edited and not changes and (not tracked or tracked.name ~= profileName)
+    frame.apply:SetText(handoff and "Use Current Character" or useProfile and "Use Profile" or "Apply & Reload")
+    frame.apply:SetEnabled(handoff or useProfile or (changes and not inCombat))
     if not message then
         message = "This character: " .. planMessage(plan)
         if #plan.missing > 0 then message = message .. (" Missing: %d."):format(#plan.missing) end
@@ -247,7 +249,7 @@ local function refreshSummary(message, effective)
     end
     frame.summary:SetText(message)
     refreshChanges(plan)
-    return plan, changes
+    return plan, changes, useProfile
 end
 
 local function refreshRows(keepScroll)
@@ -472,6 +474,11 @@ StaticPopupDialogs[deleteDialog] = {
     button1 = DELETE, button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
     OnAccept = function(_, name)
         db.profiles[name] = nil
+        if db.appliedProfiles then
+            for guid, tracked in pairs(db.appliedProfiles) do
+                if tracked.name == name then ns.TrackProfile(db, guid) end
+            end
+        end
         profileEdits = {}
         selectProfile(nil)
     end,
@@ -482,7 +489,8 @@ StaticPopupDialogs[applyDialog] = {
     OnAccept = function(_, request)
         local ok, message = ns.Apply(request.plan, character)
         if ok then
-            if request.oneOff then db.selected = nil end
+            ns.TrackProfile(db, character, request.name, catalog)
+            if not request.name then db.selected = nil end
             ReloadUI()
         else
             catalog = ns.ReadCatalog(character)
@@ -493,11 +501,15 @@ StaticPopupDialogs[applyDialog] = {
 
 local function confirmApply()
     catalog = ns.ReadCatalog(character)
-    local plan, changes = refreshSummary()
+    local plan, changes, useProfile = refreshSummary()
     if not changes then
         if hasEdits() then
+            ns.TrackProfile(db, character)
             profileEdits, currentEdits = {}, {}
             selectProfile(nil)
+        elseif useProfile then
+            ns.TrackProfile(db, character, profileName, catalog)
+            refreshSummary("This character is now using " .. profileName .. ".")
         end
         return
     end
@@ -516,7 +528,7 @@ local function confirmApply()
         if #plan.missing > 5 then list = list .. (" and %d more"):format(#plan.missing - 5) end
         text = text .. "\n\nNot installed (saved choices are kept): " .. list
     end
-    StaticPopup_Show(applyDialog, text, nil, { plan = plan, oneOff = oneOff })
+    StaticPopup_Show(applyDialog, text, nil, { plan = plan, name = not oneOff and profileName or nil })
 end
 
 local function createWindow()
@@ -657,6 +669,7 @@ end
 local function openWindow(fromGameMenu)
     character = UnitGUID("player")
     if not character then return end
+    ns.DismissNewAddonPrompt()
     class = select(2, UnitClass("player"))
     SmartAddonManagerDB = SmartAddonManagerDB or { profiles = {} }
     db = SmartAddonManagerDB
