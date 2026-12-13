@@ -2,7 +2,7 @@ local _, ns = ...
 local dialog = "SMARTADDONMANAGER_PROFILE_DRIFT"
 local dismissed
 
-function ns.TrackProfile(db, character, name, catalog)
+function ns.TrackProfile(db, character, name, catalog, viewLayer)
     if not name then
         if db.appliedProfiles then db.appliedProfiles[character] = nil end
         return
@@ -10,7 +10,7 @@ function ns.TrackProfile(db, character, name, catalog)
     local seen = {}
     for addon in pairs(catalog) do seen[addon] = true end
     db.appliedProfiles = db.appliedProfiles or {}
-    db.appliedProfiles[character] = { name = name, seen = seen }
+    db.appliedProfiles[character] = { name = name, seen = seen, viewLayer = viewLayer }
 end
 
 function ns.DismissLoginPrompt()

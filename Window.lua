@@ -6,6 +6,7 @@ local deleteDialog = "SMARTADDONMANAGER_DELETE"
 local applyDialog = "SMARTADDONMANAGER_APPLY"
 local discardDialog = "SMARTADDONMANAGER_DISCARD_EDITS"
 local frame, loginChanges, skin, db, catalog, character, class, scope, profileName, currentEdits
+local className, characterName
 local profileEdits = {}
 local inheritChoice = ns.INHERIT
 local scopeLabels = { base = "Baseline", class = "Class Overrides", character = "Character Overrides" }
@@ -19,9 +20,24 @@ local function viewedProfile()
     return db.profiles[profileName]
 end
 
-local function appliedProfileName()
+local function appliedProfile()
     local applied = db.appliedProfiles and db.appliedProfiles[character]
-    if applied and db.profiles[applied.name] then return applied.name end
+    if applied and db.profiles[applied.name] then return applied end
+end
+
+local function layerLabel(layer)
+    if layer == "class" then return "Class: " .. className end
+    if layer == "character" then return "Character: " .. characterName end
+    return "Baseline"
+end
+
+local function appliedProfileLabel(applied)
+    if not applied then return "Active profile: None" end
+    local profile = db.profiles[applied.name]
+    local label = "Active profile: " .. applied.name .. " — " .. layerLabel("base")
+    if ns.Layer(profile, "class", class) then label = label .. " + " .. layerLabel("class") end
+    if ns.Layer(profile, "character", character) then label = label .. " + " .. layerLabel("character") end
+    return label
 end
 
 local function profileNames()
@@ -262,9 +278,9 @@ local function refreshSummary(message, effective)
     end
     local changes = #plan.enable + #plan.disable > 0
     local handoff = edited and not changes
-    local applied = appliedProfileName()
-    local useProfile = profile and not edited and not changes and applied ~= profileName
-    frame.activeProfileLabel:SetText("Active profile: " .. (applied or "None"))
+    local applied = appliedProfile()
+    local useProfile = profile and not edited and not changes and (not applied or applied.name ~= profileName)
+    frame.activeProfileLabel:SetText(appliedProfileLabel(applied))
     frame.apply:SetText(handoff and "Use Current Character" or useProfile and "Use Profile" or "Apply & Reload")
     frame.apply:SetEnabled(handoff or useProfile or (changes and not inCombat))
     if not message then
@@ -342,13 +358,15 @@ local function showSelection()
     frame.save:GenerateMenu()
     frame.help:SetText(selected and "Apply edits to this character without saving, or use Save… to update the profile."
         or "Save this character's list to a profile, or apply these changes directly.")
-    frame.heading:SetText(selected and "Addons in this layer" or "Installed addons")
+    frame.heading:SetText(selected and "Viewing layer: " .. layerLabel(scope) or "Installed addons")
     refreshSummary(nil, refreshRows())
 end
 
 local function selectProfile(name, layer)
     profileName = name
     scope = layer or "base"
+    local applied = appliedProfile()
+    if applied and applied.name == name then applied.viewLayer = scope end
     frame.profile:GenerateMenu()
     frame.scope:GenerateMenu()
     showSelection()
@@ -514,7 +532,7 @@ StaticPopupDialogs[applyDialog] = {
     OnAccept = function(_, request)
         local ok, message = ns.Apply(request.plan, character)
         if ok then
-            ns.TrackProfile(db, character, request.name, catalog)
+            ns.TrackProfile(db, character, request.name, catalog, request.viewLayer)
             ReloadUI()
         else
             catalog = ns.ReadCatalog(character)
@@ -532,7 +550,7 @@ local function confirmApply()
             profileEdits, currentEdits = {}, {}
             selectProfile(nil)
         elseif useProfile then
-            ns.TrackProfile(db, character, profileName, catalog)
+            ns.TrackProfile(db, character, profileName, catalog, scope)
             refreshSummary("This character is now using " .. profileName .. ".")
         end
         return
@@ -552,7 +570,7 @@ local function confirmApply()
         if #plan.missing > 5 then list = list .. (" and %d more"):format(#plan.missing - 5) end
         text = text .. "\n\nNot installed (saved choices are kept): " .. list
     end
-    StaticPopup_Show(applyDialog, text, nil, { plan = plan, name = not oneOff and profileName or nil })
+    StaticPopup_Show(applyDialog, text, nil, { plan = plan, name = not oneOff and profileName or nil, viewLayer = scope })
 end
 
 local function createWindow()
@@ -583,7 +601,10 @@ local function createWindow()
     frame.profile = dropdown(22, -42, 225, function(_, menu)
         menu:SetScrollMode(320)
         local function selected(value) return value == profileName end
-        local function pickProfile(value) requestSelection(value, "base") end
+        local function pickProfile(value)
+            local applied = appliedProfile()
+            requestSelection(value, applied and applied.name == value and applied.viewLayer or "base")
+        end
         menu:CreateRadio("Current Character", selected, pickProfile)
         for _, name in ipairs(profileNames()) do
             menu:CreateRadio(name, selected, pickProfile, name)
@@ -622,9 +643,9 @@ local function createWindow()
     frame.scope = dropdown(22, -77, 225, function(_, menu)
         local function selected(value) return scope == value end
         local function selectLayer(value) requestSelection(profileName, value) end
-        menu:CreateRadio("Baseline", selected, selectLayer, "base")
-        menu:CreateRadio("Class: " .. UnitClass("player"), selected, selectLayer, "class")
-        menu:CreateRadio("Character: " .. UnitName("player"), selected, selectLayer, "character")
+        menu:CreateRadio(layerLabel("base"), selected, selectLayer, "base")
+        menu:CreateRadio(layerLabel("class"), selected, selectLayer, "class")
+        menu:CreateRadio(layerLabel("character"), selected, selectLayer, "character")
     end)
     frame.showChanges = CreateFrame("CheckButton", nil, frame, "CheckboxWithLabelTemplate")
     frame.showChanges:SetPoint("TOPLEFT", 257, -75)
@@ -700,13 +721,15 @@ local function openWindow()
     character = UnitGUID("player")
     if not character then return end
     ns.DismissLoginPrompt()
-    class = select(2, UnitClass("player"))
+    className, class = UnitClass("player")
+    characterName = UnitName("player")
     SmartAddonManagerDB = SmartAddonManagerDB or { profiles = {} }
     db = SmartAddonManagerDB
     catalog = ns.ReadCatalog(character)
     if not hasEdits() then
-        profileName = appliedProfileName()
-        scope = "base"
+        local applied = appliedProfile()
+        profileName = applied and applied.name
+        scope = applied and applied.viewLayer or "base"
         currentEdits = {}
     end
     if not frame then createWindow() end
