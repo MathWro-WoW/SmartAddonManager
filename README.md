@@ -26,6 +26,8 @@ The same **Changes** panel previews the selected variant. **Apply & Reload** swi
 
 The layer picker also selects what you're editing. Class and character views list overrides first, followed by inherited choices. Use **Inherit** to remove an override and **Save…** to save changes to that layer. Applying unsaved edits is still a one-off change, not a variant switch.
 
+Open **Other Classes…** in the layer picker to edit another class's overrides for the selected profile. Use **Save… → Save Class Overrides** to save them. Editing another class never applies changes to the character you're playing.
+
 **Esc → AddOns** and `/sam` open on the profile applied to this character, or **Current Character** if none is applied. **Active profile** shows the layers that contribute to the applied variant; **Viewing layer** shows what you're browsing. Previously applied profiles keep all three layers until you switch variants.
 
 ## Review profile differences at login
