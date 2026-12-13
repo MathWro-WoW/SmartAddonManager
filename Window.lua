@@ -5,7 +5,7 @@ local updateDialog = "SMARTADDONMANAGER_UPDATE_BASELINE"
 local deleteDialog = "SMARTADDONMANAGER_DELETE"
 local applyDialog = "SMARTADDONMANAGER_APPLY"
 local discardDialog = "SMARTADDONMANAGER_DISCARD_EDITS"
-local frame, skin, db, catalog, character, class, scope, profileName, currentEdits
+local frame, loginChanges, skin, db, catalog, character, class, scope, profileName, currentEdits
 local profileEdits = {}
 local inheritChoice = ns.INHERIT
 local scopeLabels = { base = "Baseline", class = "Class Overrides", character = "Character Overrides" }
@@ -46,7 +46,7 @@ end
 local function showAddonTooltip(widget)
     local row = widget.addonRow or widget
     local entry = row:GetElementData()
-    local info = catalog[entry.name]
+    local info = entry.info
     GameTooltip:SetOwner(row, "ANCHOR_CURSOR_RIGHT", 8, 0)
     GameTooltip:SetText(info and info.title or entry.name)
     if info then
@@ -85,14 +85,17 @@ local function skinChangeRow(row)
     skin.Font(row.label)
 end
 
-local function skinChanges()
-    local panel = frame.changes
-    if not panel or panel.skinned then return end
+local function skinChanges(panel)
+    if not skin or not panel or panel.skinned then return end
     panel.skinned = true
     skin.Inset(panel)
     skin.Panel(panel, { inset = true })
     skin.Font(panel.heading)
-    panel.heading:SetTextColor(skin.GetAccentColor())
+    local function accentHeading()
+        panel.heading:SetTextColor(skin.GetAccentColor())
+    end
+    accentHeading()
+    skin.OnLooksChanged(accentHeading)
     skin.ScrollBar(panel.scrollBar)
     panel.list:ForEachFrame(skinChangeRow)
 end
@@ -116,21 +119,18 @@ local function skinWindow()
     skin.Font(frame.empty)
     skin.Font(frame.summary)
     local function accentHeading()
-        local r, g, b = skin.GetAccentColor()
-        frame.heading:SetTextColor(r, g, b)
-        if frame.changes then frame.changes.heading:SetTextColor(r, g, b) end
+        frame.heading:SetTextColor(skin.GetAccentColor())
     end
     skin.Font(frame.heading)
     accentHeading()
     skin.OnLooksChanged(accentHeading)
     frame.list:ForEachFrame(skinRow)
-    skinChanges()
+    skinChanges(frame.changes)
 end
 
-local function createChangesPanel()
-    local panel = CreateFrame("Frame", nil, frame, "InsetFrameTemplate")
-    panel:SetWidth(232)
-    panel:SetClampedToScreen(true)
+local function createChangesPanel(parent, width)
+    local panel = CreateFrame("Frame", nil, parent, "InsetFrameTemplate")
+    panel:SetWidth(width)
     panel.heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     panel.heading:SetPoint("TOPLEFT", 12, -10)
     panel.heading:SetText("Changes to this character")
@@ -160,8 +160,7 @@ local function createChangesPanel()
         row.label:SetTextColor(color:GetRGB())
     end)
     ScrollUtil.InitScrollBoxListWithScrollBar(panel.list, panel.scrollBar, view)
-    frame.changes = panel
-    if skin then skinChanges() end
+    skinChanges(panel)
     return panel
 end
 
@@ -178,18 +177,13 @@ local function positionChanges()
     end
 end
 
-local function refreshChanges(plan)
-    local count = #plan.enable + #plan.disable
-    if db.hideChanges or count == 0 then
-        if frame.changes then frame.changes:Hide() end
-        return
-    end
-
+local function updateChangesPanel(panel, plan, source, keepScroll)
     local entries = {}
     local function addGroup(names, added)
         for _, name in ipairs(names) do
-            local label = plainTitle(catalog[name].title)
-            entries[#entries + 1] = { name = name, label = label, sortKey = label:lower(), added = added }
+            local info = source[name]
+            local label = plainTitle(info.title)
+            entries[#entries + 1] = { name = name, info = info, label = label, sortKey = label:lower(), added = added }
         end
     end
     addGroup(plan.disable, false)
@@ -200,12 +194,35 @@ local function refreshChanges(plan)
         return a.sortKey < b.sortKey
     end)
 
-    local panel = frame.changes or createChangesPanel()
-    local keepScroll = panel:IsShown() and ScrollBoxConstants.RetainScrollPosition
-    panel:SetHeight(37 + math.min(count, 10) * changeRowHeight)
+    panel:SetHeight(37 + math.min(#entries, 10) * changeRowHeight)
+    panel.list:SetDataProvider(CreateDataProvider(entries), keepScroll)
+end
+
+function ns.PrepareLoginChanges(plan, source)
+    if not loginChanges then
+        loginChanges = createChangesPanel(UIParent, 300)
+        loginChanges:Hide()
+    end
+    updateChangesPanel(loginChanges, plan, source)
+    return loginChanges
+end
+
+local function refreshChanges(plan)
+    if db.hideChanges or #plan.enable + #plan.disable == 0 then
+        if frame.changes then frame.changes:Hide() end
+        return
+    end
+
+    local panel = frame.changes
+    local keepScroll = panel and panel:IsShown() and ScrollBoxConstants.RetainScrollPosition
+    if not panel then
+        panel = createChangesPanel(frame, 232)
+        panel:SetClampedToScreen(true)
+        frame.changes = panel
+    end
+    updateChangesPanel(panel, plan, catalog, keepScroll)
     panel:Show()
     positionChanges()
-    panel.list:SetDataProvider(CreateDataProvider(entries), keepScroll)
 end
 
 local function planMessage(plan)
@@ -274,7 +291,7 @@ local function refreshRows(keepScroll)
                 enabled = currentEdits[name]
                 if enabled == nil then enabled = info.enabled end
             end
-            entries[#entries + 1] = { name = name, label = label, sortKey = sortKey, enabled = enabled,
+            entries[#entries + 1] = { name = name, info = info, label = label, sortKey = sortKey, enabled = enabled,
                 override = override, missing = not info }
         end
     end
@@ -663,13 +680,14 @@ if EllesmereUI and EllesmereUI.RegisterSkin then
     EllesmereUI.RegisterSkin(addonName, function(theme)
         skin = theme
         if frame then skinWindow() end
+        skinChanges(loginChanges)
     end)
 end
 
 local function openWindow(fromGameMenu)
     character = UnitGUID("player")
     if not character then return end
-    ns.DismissNewAddonPrompt()
+    ns.DismissLoginPrompt()
     class = select(2, UnitClass("player"))
     SmartAddonManagerDB = SmartAddonManagerDB or { profiles = {} }
     db = SmartAddonManagerDB

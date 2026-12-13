@@ -24,15 +24,15 @@ Choose **Save… → Save as New Profile…** from **Current Character** to capt
 
 Select a profile and a layer to edit it. Use **Inherit** to remove a class or character override. Edits are not saved automatically: **Save…** can save just the selected layer or save a copy as a new profile. To load the complete saved profile, select it and choose **Apply & Reload** without making edits. Required dependencies can be enabled when loading a saved profile, and missing addons remain recorded in it.
 
-## Newly installed addons
+## Review profile differences at login
 
 Apply a saved profile on each character you want to track. If the character already matches the profile, choose **Use Profile** instead. Browsing a profile does not make it active, and applying one-off changes switches that character back to untracked.
 
-When an addon is newly installed and enabled outside that character's active profile, the login popup offers three choices:
+If a tracked character's enabled addons differ from its current saved profile, the login popup shows the same green `+` and red `−` changes list as the manager. This catches newly enabled addons and changes to a shared profile while an alt was away. It does not change anything until you make a choice:
 
-- **Restore & Reload** reapplies the saved baseline, class, and character layers. This restores the full profile, not just the newly installed addon.
-- **Add to Profile…** keeps the addon enabled and saves it to **Baseline**, **Class**, or **Character** without reloading. A layer that would be overridden by a more specific exclusion is unavailable. You can decide separately for each new addon.
-- **Leave for Now** changes nothing and offers the remaining addons again on the next login or reload.
+- **Restore & Reload** applies the changes shown, using the current baseline, class, and character layers.
+- **Add to Profile…** appears for a newly installed, enabled addon. It saves that addon to **Baseline**, **Class**, or **Character** without reloading and updates the preview. A layer that would be overridden by a more specific exclusion is unavailable.
+- **Leave for Now** keeps the current enabled addons and shows any remaining differences again on the next login or reload.
 
 ## Appearance
 

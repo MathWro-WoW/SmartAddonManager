@@ -1,5 +1,5 @@
 local _, ns = ...
-local dialog = "SMARTADDONMANAGER_NEW_ADDON"
+local dialog = "SMARTADDONMANAGER_PROFILE_DRIFT"
 local dismissed
 
 function ns.TrackProfile(db, character, name, catalog)
@@ -13,7 +13,7 @@ function ns.TrackProfile(db, character, name, catalog)
     db.appliedProfiles[character] = { name = name, seen = seen }
 end
 
-function ns.DismissNewAddonPrompt()
+function ns.DismissLoginPrompt()
     dismissed = true
     StaticPopup_Hide(dialog)
 end
@@ -47,10 +47,12 @@ local function showPrompt()
     for name in pairs(catalog) do tracked.seen[name] = true end
     tracked.pending = pending
 
-    if addon then
-        StaticPopup_Show(dialog, catalog[addon].title, tracked.name,
-            { addon = addon, character = character, class = class, className = className, tracked = tracked })
-    end
+    if #plan.enable + #plan.disable == 0 then return end
+    local text = ('Your enabled addons differ from the saved profile "%s".'):format(tracked.name)
+    if addon then text = text .. ("\n\nNew addon enabled: %s"):format(catalog[addon].title) end
+    StaticPopup_Show(dialog, text, nil, {
+        addon = addon, character = character, class = class, className = className, tracked = tracked, plan = plan,
+    }, ns.PrepareLoginChanges(plan, catalog))
 end
 
 local function updateRestoreButton(popup)
@@ -58,24 +60,20 @@ local function updateRestoreButton(popup)
 end
 
 StaticPopupDialogs[dialog] = {
-    text = 'New addon enabled: %s\n\nRestore "%s" and reload, add this addon to a profile layer, or leave things as they are for now.',
+    text = "%s",
     button1 = "Restore & Reload", button2 = "Leave for Now", button3 = "Add to Profile…",
+    DisplayButton3 = function(_, target) return target.addon ~= nil end,
     timeout = 0, whileDead = true, hideOnEscape = true, noCloseOnAlt = true,
     OnShow = updateRestoreButton,
     OnAccept = function(_, target)
-        local profile = activeProfile(target)
-        if not profile then return end
-        if InCombatLockdown() then return true end
-        local catalog = ns.ReadCatalog(target.character)
-        local plan = ns.Plan(profile, target.class, target.character, catalog)
-        local changes = #plan.enable + #plan.disable > 0
-        if changes and not ns.Apply(plan, target.character) then return true end
-        ns.TrackProfile(SmartAddonManagerDB, target.character, target.tracked.name, catalog)
-        if changes then ReloadUI() end
+        if not activeProfile(target) then return end
+        if not ns.Apply(target.plan, target.character) then return true end
+        target.tracked.pending = nil
+        ReloadUI()
     end,
     OnAlt = function(popup, target)
         local profile = activeProfile(target)
-        if not profile then return end
+        if not profile or not target.addon then return end
         local function excludes(scope, key)
             local layer = ns.Layer(profile, scope, key)
             return layer and layer[target.addon] == false

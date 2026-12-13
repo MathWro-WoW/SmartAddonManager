@@ -13,9 +13,37 @@ function CreateFrame()
     function frame:RegisterEvent(event) self.events[event] = true end
     function frame:UnregisterEvent(event) self.events[event] = nil end
     function frame:SetScript(script, handler) self[script] = handler end
+    function frame:CreateFontString()
+        return { SetPoint = function() end, SetJustifyH = function() end, SetWordWrap = function() end,
+            SetText = function(self, text) self.text = text end, SetTextColor = function() end }
+    end
+    frame.SetPoint, frame.SetWidth, frame.SetHeight, frame.SetClampedToScreen, frame.EnableMouse =
+        function() end, function() end, function() end, function() end, function() end
+    function frame:Show() self.shown = true end
+    function frame:Hide() self.shown = false end
+    function frame:IsShown() return self.shown end
     frames[#frames + 1] = frame
     return frame
 end
+
+function CreateScrollBoxListLinearView()
+    return { SetElementExtent = function() end,
+        SetElementInitializer = function(self, _, initializer) self.initialize = initializer end }
+end
+function CreateDataProvider(entries) return entries end
+ScrollBoxConstants = { RetainScrollPosition = true }
+ScrollUtil = { InitScrollBoxListWithScrollBar = function(list, _, view)
+    function list:SetDataProvider(entries)
+        self.labels = {}
+        for _, entry in ipairs(entries) do
+            local row = CreateFrame()
+            view.initialize(row, entry)
+            self.labels[#self.labels + 1] = row.label.text
+        end
+    end
+end }
+GREEN_FONT_COLOR = { GetRGB = function() return 0, 1, 0 end }
+RED_FONT_COLOR = { GetRGB = function() return 1, 0, 0 end }
 
 local function setEnabled(addon, character, state)
     assert(character == guid, "must only change the current character's addon flags")
@@ -38,11 +66,13 @@ C_AddOns = {
 }
 
 StaticPopupDialogs, SlashCmdList = {}, {}
-function StaticPopup_Show(id, text, text2, data)
+function StaticPopup_Show(id, text, text2, data, insertedFrame)
     assert(not popup, "must close the previous dialog before showing the next addon")
     local restore = { SetEnabled = function(self, state) self.enabled = state end }
     local definition = assert(StaticPopupDialogs[id])
     popup = { id = id, data = data, text = definition.text:format(text or "", text2 or ""), restore = restore, definition = definition }
+    popup.changes = insertedFrame and table.concat(insertedFrame.list.labels, "|")
+    popup.canAdd = definition.button3 and (not definition.DisplayButton3 or definition.DisplayButton3(popup, data))
     function popup:GetButton1() return self.restore end
     function popup:GetButton() return self end
     if popup.definition.OnShow then popup.definition.OnShow(popup, data) end
@@ -105,11 +135,32 @@ local function setup()
 end
 
 setup()
+guid = "returning-alt"
+loadAddon()
+personal.base.Old = true
+enabled.Gather, enabled.MapPins = false, false
+ns.TrackProfile(SmartAddonManagerDB, guid, "Daily", ns.ReadCatalog(guid))
+personal.base.Old, personal.base.MapPins = nil, true
+SmartAddonManagerDB.hideChanges = true
+login("returning-alt")
+assert(popup and popup.changes == "- Old|+ MapPins" and not popup.canAdd,
+    "a returning alt must see what the saved profile would enable and disable even without newly installed addons")
+click("OnCancel")
+assert(enabled.Old and not enabled.MapPins and addonWrites == 0, "leaving the preview must not apply the new profile")
+login("returning-alt")
+click("OnAccept")
+assert(not enabled.Old and enabled.MapPins and enabled.PallyPower and not enabled.Gather and reloads == 1,
+    "restoring a returning alt must use today's baseline, its class, and only its own character overrides")
+login("returning-alt")
+assert(not popup, "a returning alt should stop seeing the preview once its flags match the saved profile")
+
+setup()
 login("untracked")
 assert(not popup, "another character's profile or the last browsed profile must not trigger a prompt")
 login()
-assert(popup and popup.text:find("MapPins", 1, true) and popup.text:find("Daily", 1, true),
+assert(popup and popup.text:find("MapPins", 1, true) and popup.text:find("Daily", 1, true) and popup.canAdd,
     "login must prompt for the new enabled addon against the character's applied profile")
+assert(popup.changes == "- MapPins|- Old", "the new-addon popup must show all changes that Restore would make")
 click("OnCancel")
 assert(not popup and addonWrites == 0 and reloads == 0 and not personal.base.MapPins, "Leave for Now must not change flags or saved layers")
 login()
@@ -121,7 +172,8 @@ login()
 assert(not popup, "restoring must not re-prompt for disabled addons or required libraries")
 enabled.DisabledNew = true
 login()
-assert(not popup, "a previously installed disabled addon is not a new installation when manually enabled")
+assert(popup and not popup.canAdd and popup.changes == "- DisabledNew",
+    "manually enabling a known addon may cause drift, but must not be offered as a new installation")
 
 for layer, choice in pairs({ base = "Baseline", class = "Class: Paladin", character = "Character: Tester" }) do
     setup()
@@ -130,13 +182,14 @@ for layer, choice in pairs({ base = "Baseline", class = "Class: Paladin", charac
     assert(menu[choice] and menu[choice].enabled, "the layer must be selectable: " .. layer)
     menu[choice].pick()
     flushTimers()
-    assert(not popup and enabled.MapPins and addonWrites == 0 and reloads == 0, "adding must keep the addon on without reloading or applying unrelated changes")
+    assert(popup and not popup.canAdd and popup.changes == "- Old", "saving must remove only the added addon from the preview")
+    assert(enabled.MapPins and addonWrites == 0 and reloads == 0, "adding must keep the addon on without reloading or applying unrelated changes")
     assert((personal.base.MapPins == true) == (layer == "base")
         and (personal.class.PALADIN.MapPins == true) == (layer == "class")
         and (personal.character.paladin.MapPins == true) == (layer == "character"), "only the chosen layer should get the addon")
     assert(enabled.Old and not SmartAddonManagerDB.profiles.Another.base.MapPins, "adding must not affect other flags or profiles")
     login()
-    assert(not popup, "an addon saved to the active profile must not be offered again")
+    assert(popup and not popup.canAdd and popup.changes == "- Old", "an addon saved to the active profile must not be offered again")
 end
 
 setup()
@@ -174,11 +227,11 @@ guid = "paladin"
 loadAddon()
 ns.TrackProfile(SmartAddonManagerDB, guid, "Daily", ns.ReadCatalog(guid))
 login()
-assert(not popup, "explicitly activating a profile must seed the installed-addon inventory")
+assert(popup and not popup.canAdd, "explicitly activating a profile must seed the installed-addon inventory")
 ns.TrackProfile(SmartAddonManagerDB, guid)
 installed[#installed + 1] = "SecondAddon"
 enabled.SecondAddon = true
 login()
 assert(not popup, "returning to Current Character must stop tracking that character")
 
-print("Login popup tests passed: new addon detection, restore, deferral, three layers, overrides, multiple addons, combat, and tracking")
+print("Login popup tests passed: returning alt, full changes preview, new addons, restore, deferral, three layers, overrides, combat, and tracking")
