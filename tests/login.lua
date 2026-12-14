@@ -71,7 +71,7 @@ function StaticPopup_Show(id, text, text2, data, insertedFrame)
     local restore = { SetEnabled = function(self, state) self.enabled = state end }
     local definition = assert(StaticPopupDialogs[id])
     popup = { id = id, data = data, text = definition.text:format(text or "", text2 or ""), restore = restore, definition = definition }
-    popup.changes = insertedFrame and table.concat(insertedFrame.list.labels, "|")
+    popup.changes = insertedFrame and table.concat(insertedFrame.panel.list.labels, "|")
     popup.canAdd = definition.button3 and (not definition.DisplayButton3 or definition.DisplayButton3(popup, data))
     function popup:GetButton1() return self.restore end
     function popup:GetButton() return self end

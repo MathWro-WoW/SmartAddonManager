@@ -247,16 +247,23 @@ local function updateChangesPanel(panel, plan, source, keepScroll)
         return a.sortKey < b.sortKey
     end)
 
-    panel:SetHeight(37 + math.min(#entries, 10) * changeRowHeight)
+    local height = 37 + math.min(#entries, 10) * changeRowHeight
+    panel:SetHeight(height)
     panel.list:SetDataProvider(CreateDataProvider(entries), keepScroll)
+    return height
 end
 
 function ns.PrepareLoginChanges(plan, source)
     if not loginChanges then
-        loginChanges = createChangesPanel(UIParent, 300)
+        local width = 300
+        loginChanges = CreateFrame("Frame", nil, UIParent)
         loginChanges:Hide()
+        loginChanges:SetWidth(width)
+        loginChanges.panel = createChangesPanel(loginChanges, width)
+        loginChanges.panel:SetPoint("BOTTOM")
     end
-    updateChangesPanel(loginChanges, plan, source)
+    local height = updateChangesPanel(loginChanges.panel, plan, source)
+    loginChanges:SetHeight(height + 8)
     return loginChanges
 end
 
@@ -829,7 +836,7 @@ if EllesmereUI and EllesmereUI.RegisterSkin then
     EllesmereUI.RegisterSkin(addonName, function(theme)
         skin = theme
         if frame then skinWindow() end
-        skinChanges(loginChanges)
+        if loginChanges then skinChanges(loginChanges.panel) end
     end)
 end
 
