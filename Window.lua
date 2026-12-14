@@ -11,6 +11,7 @@ local profileEdits = {}
 local inheritChoice = ns.INHERIT
 local scopeLabels = { base = "Baseline", class = "Class Overrides", character = "Character Overrides" }
 local changeRowHeight = 20
+local footerHeight = 65
 
 local function hasEdits()
     return next(profileEdits) ~= nil
@@ -149,7 +150,7 @@ local function skinChanges(panel)
 end
 
 local function skinWindow()
-    skin.Shell(frame, { bottomBar = 45 })
+    skin.Shell(frame, { bottomBar = footerHeight })
     skin.Inset(frame.Inset)
     skin.CloseButton(frame.CloseButton)
     skin.Dropdown(frame.profile)
@@ -160,6 +161,8 @@ local function skinWindow()
     skin.ScrollBar(frame.scrollBar)
     skin.Dropdown(frame.save)
     skin.Button(frame.delete)
+    skin.Button(frame.disableAll)
+    skin.Button(frame.enableAll)
     skin.Button(frame.apply)
     if frame.appearance then skin.Button(frame.appearance) end
     skin.Font(frame.TitleText)
@@ -425,6 +428,23 @@ local function requestSelection(name, layer, selectedClass)
     end
 end
 
+local function stageBulk(enabled)
+    catalog = ns.ReadCatalog(character)
+    for name in pairs(currentEdits) do currentEdits[name] = nil end
+    for name, info in pairs(catalog) do
+        if info.enabled ~= enabled then currentEdits[name] = enabled end
+    end
+    selectProfile(nil)
+end
+
+local function requestBulk(enabled)
+    if hasEdits() then
+        StaticPopup_Show(discardDialog, nil, nil, { bulkState = enabled })
+    else
+        stageBulk(enabled)
+    end
+end
+
 local function commitEdits(profile)
     local key = layerKey()
     for name, choice in pairs(profileEdits) do
@@ -507,7 +527,11 @@ StaticPopupDialogs[discardDialog] = {
     button1 = "Discard Edits", button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
     OnAccept = function(_, target)
         profileEdits = {}
-        selectProfile(target.name, target.layer, target.selectedClass)
+        if target.bulkState ~= nil then
+            stageBulk(target.bulkState)
+        else
+            selectProfile(target.name, target.layer, target.selectedClass)
+        end
     end,
 }
 
@@ -741,7 +765,7 @@ local function createWindow()
     frame.empty:SetPoint("CENTER")
     frame.list = CreateFrame("Frame", nil, frame, "WowScrollBoxList")
     frame.list:SetPoint("TOPLEFT", 20, -174)
-    frame.list:SetPoint("BOTTOMRIGHT", -38, 53)
+    frame.list:SetPoint("BOTTOMRIGHT", -38, footerHeight + 8)
     frame.scrollBar = CreateFrame("EventFrame", nil, frame, "MinimalScrollBar")
     frame.scrollBar:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 5, -2)
     frame.scrollBar:SetPoint("BOTTOMLEFT", frame.list, "BOTTOMRIGHT", 5, 2)
@@ -750,11 +774,15 @@ local function createWindow()
     view:SetElementInitializer("Frame", initializeRow)
     ScrollUtil.InitScrollBoxListWithScrollBar(frame.list, frame.scrollBar, view)
 
+    frame.disableAll = button(frame, "Disable All", 96, function() requestBulk(false) end)
+    frame.disableAll:SetPoint("BOTTOMLEFT", 22, 16)
+    frame.enableAll = button(frame, "Enable All", 96, function() requestBulk(true) end)
+    frame.enableAll:SetPoint("LEFT", frame.disableAll, "RIGHT", 6, 0)
     frame.apply = button(frame, "Apply & Reload", 155, confirmApply)
     frame.apply:SetPoint("BOTTOMRIGHT", -22, 16)
     frame.summary = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    frame.summary:SetPoint("LEFT", frame, "BOTTOMLEFT", 22, 28)
-    frame.summary:SetPoint("RIGHT", frame.apply, "LEFT", -8, 0)
+    frame.summary:SetPoint("BOTTOMLEFT", 22, 46)
+    frame.summary:SetPoint("BOTTOMRIGHT", -22, 46)
     frame.summary:SetJustifyH("LEFT")
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
