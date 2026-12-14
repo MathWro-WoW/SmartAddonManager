@@ -1,10 +1,4 @@
 local addonName, ns = ...
-local function sortedKeys(map)
-    local keys = {}
-    for key in pairs(map) do keys[#keys + 1] = key end
-    table.sort(keys)
-    return keys
-end
 
 function ns.ReadCatalog(character)
     local catalog = {}
@@ -15,7 +9,6 @@ function ns.ReadCatalog(character)
                 title = title ~= "" and title or name,
                 notes = notes,
                 enabled = C_AddOns.GetAddOnEnableState(name, character) > 0,
-                deps = { C_AddOns.GetAddOnDependencies(name) },
             }
         end
     end
@@ -138,50 +131,26 @@ function ns.PlanChanges(catalog, edits, effective)
     return plan
 end
 
-function ns.PlanResolved(requested, catalog, explainDependencies)
-    local desired, missing, enable, disable = {}, {}, {}, {}
-    local requiredBy
-    local names = {}
-    for name in pairs(catalog) do names[name:lower()] = name end
-
-    local function include(name)
-        if desired[name] then return end
-        desired[name] = true
-        local info = catalog[name]
-        if info.deps then
-            for _, dep in ipairs(info.deps) do
-                local installed = names[dep:lower()]
-                if installed then
-                    if explainDependencies and not requested[installed] then
-                        requiredBy = requiredBy or {}
-                        requiredBy[installed] = requiredBy[installed] or name
-                    end
-                    include(installed)
-                elseif not C_AddOns.DoesAddOnExist(dep) then
-                    missing[dep] = true
-                end
-            end
-        end
-        if not info.enabled then enable[#enable + 1] = name end
-    end
-
-    for _, name in ipairs(sortedKeys(requested)) do
-        if catalog[name] then
-            include(name)
-        else
-            missing[name] = true
-        end
-    end
+function ns.PlanResolved(requested, catalog)
+    local enable, disable, missing = {}, {}, {}
     for name, info in pairs(catalog) do
-        if info.enabled and not desired[name] then disable[#disable + 1] = name end
+        if requested[name] then
+            if not info.enabled then enable[#enable + 1] = name end
+        elseif info.enabled then
+            disable[#disable + 1] = name
+        end
     end
+    for name in pairs(requested) do
+        if not catalog[name] then missing[#missing + 1] = name end
+    end
+    table.sort(enable)
     table.sort(disable)
-    return { enable = enable, disable = disable, missing = sortedKeys(missing) }, requiredBy
+    table.sort(missing)
+    return { enable = enable, disable = disable, missing = missing }
 end
 
 function ns.Plan(profile, class, character, catalog)
-    local plan = ns.PlanResolved(ns.Resolve(profile, class, character), catalog)
-    return plan
+    return ns.PlanResolved(ns.Resolve(profile, class, character), catalog)
 end
 
 function ns.Apply(plan, character)

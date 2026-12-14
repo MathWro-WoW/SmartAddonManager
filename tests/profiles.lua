@@ -40,20 +40,20 @@ assert(ns.Resolve(profile, "PALADIN", "gatherer-at-realm-A").MapPins, "clearing 
 
 local installed = {
     Questie = { enabled = true }, Bags = { enabled = true }, PallyPower = { deps = { "libone", "Blizzard_PlayerSpells" } },
-    LibOne = { deps = { "LibTwo" } }, LibTwo = {}, GatherMate = { deps = { "MissingLib" } },
+    LibOne = { deps = { "LibTwo" } }, LibTwo = { enabled = true }, GatherMate = { deps = { "MissingLib" } },
 }
 ns.SetChoice(profile, "character", "gatherer-at-realm-A", "LibTwo", false)
 C_AddOns = { DoesAddOnExist = function(addon) return addon == "Blizzard_PlayerSpells" end }
 local plan = ns.Plan(profile, "PALADIN", "gatherer-at-realm-A", installed)
-assert(table.concat(plan.enable, ",") == "GatherMate,LibTwo,LibOne,PallyPower", "required libraries must override exclusions and be enabled before dependants")
-assert(table.concat(plan.disable, ",") == "Bags,Questie", "apply must turn off addons removed from the effective profile")
-assert(table.concat(plan.missing, ",") == "MapPins,MissingLib", "report missing addons and transitive prerequisites, not available built-ins")
-assert(ns.Resolve(profile, "PALADIN", "gatherer-at-realm-A").LibTwo == nil, "dependency resolution must not rewrite a saved override")
+assert(table.concat(plan.enable, ",") == "GatherMate,PallyPower", "selected addons must not implicitly enable their unselected dependencies")
+assert(table.concat(plan.disable, ",") == "Bags,LibTwo,Questie", "an explicit exclusion must disable a dependency even if a selected addon requires it")
+assert(table.concat(plan.missing, ",") == "MapPins", "report only missing addons that the profile selects")
+assert(profile.character["gatherer-at-realm-A"].LibTwo == false, "planning must not rewrite a saved override")
 installed.MapPins = {}
 plan = ns.Plan(profile, "PALADIN", "gatherer-at-realm-A", installed)
-assert(table.concat(plan.missing, ",") == "MissingLib" and table.concat(plan.enable, ","):find("MapPins", 1, true), "a reinstalled addon must be restored from the original profile")
+assert(#plan.missing == 0 and table.concat(plan.enable, ","):find("MapPins", 1, true), "a reinstalled addon must be restored from the original profile")
 
-local current = { Questie = true, Bags = true }
+local current = { Questie = true, Bags = true, LibTwo = true }
 local other = { Questie = true, Bags = true }
 local character = "gatherer-at-realm-A"
 local states = { [character] = current, other = other }
@@ -66,8 +66,8 @@ function C_AddOns.SaveAddOns() saveCount = saveCount + 1 end
 assert(not ns.Apply(plan, character) and saveCount == 0 and current.Bags and not current.GatherMate, "combat must leave all addon flags untouched")
 combat = false
 assert(ns.Apply(plan, character), "a permitted plan should apply")
-assert(saveCount == 1 and not current.Bags and not current.Questie and current.GatherMate and current.PallyPower and current.LibTwo and current.MapPins,
-    "apply must commit the composed profile for the current character")
+assert(saveCount == 1 and not current.Bags and not current.Questie and current.GatherMate and current.PallyPower and current.MapPins
+    and not current.LibOne and not current.LibTwo, "apply must honor the current character's addon choices independently")
 assert(other.Bags and other.Questie and not other.GatherMate and not other.PallyPower, "apply must not change another character's addon flags")
 
 local baselineName = assert(ns.Capture(profiles, "Baseline Update", {

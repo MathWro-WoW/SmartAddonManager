@@ -125,7 +125,7 @@ local function login(character)
 end
 
 local function setup()
-    personal = { base = { Bags = true }, class = { PALADIN = { PallyPower = true } },
+    personal = { base = { Bags = true }, class = { PALADIN = { PallyPower = true, PaladinLib = true } },
         character = { paladin = { Gather = true } } }
     SmartAddonManagerDB = { selected = "Another", profiles = { Daily = personal, Another = { base = {}, class = {}, character = {} } },
         appliedProfiles = { paladin = { name = "Daily", seen = { Bags = true, PallyPower = true, Gather = true, Old = true } } } }
@@ -150,6 +150,21 @@ for _, variant in ipairs({ "base", "class", "character" }) do
     login()
     assert(not popup, "a restored variant must not trigger another prompt")
 end
+
+setup()
+guid = "paladin"
+loadAddon()
+ns.TrackProfile(SmartAddonManagerDB, guid, "Daily", ns.ReadCatalog(guid), "class")
+personal.class.PALADIN.PaladinLib = false
+enabled = { Bags = true, PallyPower = true, PaladinLib = true }
+login()
+assert(popup and popup.changes == "- PaladinLib" and not popup.canAdd,
+    "a baseline or class change made on another character must preview disabling an excluded dependency")
+click("OnAccept")
+assert(enabled.PallyPower and not enabled.PaladinLib and addonWrites == 1 and reloads == 1,
+    "login restore must only disable the excluded dependency, not its selected dependant")
+login()
+assert(not popup, "a disabled dependency must not be re-enabled by a later login")
 
 setup()
 guid = "paladin"
@@ -203,9 +218,9 @@ login()
 assert(popup and popup.text:find("MapPins", 1, true), "Leave for Now must offer the addon again on the next login")
 click("OnAccept")
 assert(not enabled.MapPins and not enabled.Old and enabled.PallyPower and enabled.Gather and enabled.PaladinLib and reloads == 1,
-    "restore must apply the baseline, Paladin layer, character layer, and dependencies together")
+    "restore must keep the manually selected library and other choices in the composed profile")
 login()
-assert(not popup, "restoring must not re-prompt for disabled addons or required libraries")
+assert(not popup, "restoring must not re-prompt when live flags match the saved profile")
 enabled.DisabledNew = true
 login()
 assert(popup and not popup.canAdd and popup.changes == "- DisabledNew",
