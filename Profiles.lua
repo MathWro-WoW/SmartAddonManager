@@ -138,8 +138,7 @@ function ns.PlanChanges(catalog, edits, effective)
     return plan
 end
 
-function ns.Plan(profile, class, character, catalog)
-    local requested = ns.Resolve(profile, class, character)
+function ns.PlanResolved(requested, catalog)
     local desired, missing, enable, disable = {}, {}, {}, {}
     local names = {}
     for name in pairs(catalog) do names[name:lower()] = name end
@@ -173,6 +172,10 @@ function ns.Plan(profile, class, character, catalog)
     end
     table.sort(disable)
     return { enable = enable, disable = disable, missing = sortedKeys(missing) }
+end
+
+function ns.Plan(profile, class, character, catalog)
+    return ns.PlanResolved(ns.Resolve(profile, class, character), catalog)
 end
 
 function ns.Apply(plan, character)

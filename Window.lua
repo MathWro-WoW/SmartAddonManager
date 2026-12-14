@@ -261,7 +261,7 @@ function ns.PrepareLoginChanges(plan, source)
     return loginChanges
 end
 
-local function refreshChanges(plan)
+local function refreshChanges(plan, draft)
     if db.hideChanges or not plan or #plan.enable + #plan.disable == 0 then
         if frame.changes then frame.changes:Hide() end
         return
@@ -274,6 +274,7 @@ local function refreshChanges(plan)
         panel:SetClampedToScreen(true)
         frame.changes = panel
     end
+    panel.heading:SetText(draft and "Profile draft preview" or "Changes if applied")
     updateChangesPanel(panel, plan, catalog, keepScroll)
     panel:Show()
     positionChanges()
@@ -309,8 +310,8 @@ local function refreshSummary(message, effective)
 
     local plan
     if edited then
-        local selected = effective or resolveSelection(profile)
-        plan = ns.PlanChanges(catalog, profileEdits, selected)
+        effective = effective or resolveSelection(profile)
+        plan = ns.PlanChanges(catalog, profileEdits, effective)
     elseif profile then
         local classLayer, characterLayer = ns.VariantLayers(scope, class, character)
         plan = ns.Plan(profile, classLayer, characterLayer, catalog)
@@ -330,13 +331,14 @@ local function refreshSummary(message, effective)
     frame.apply:SetText(handoff and "Use Current Character" or useProfile and "Use Profile" or "Apply & Reload")
     frame.apply:SetEnabled(handoff or useProfile or (changes and not inCombat))
     if not message then
-        message = "This character: " .. planMessage(plan)
+        message = (edited and "One-off apply: " or "This character: ") .. planMessage(plan)
         if #plan.missing > 0 then message = message .. (" Missing: %d."):format(#plan.missing) end
         if edited then message = message .. " Unsaved profile edits." end
         if changes and inCombat then message = message .. " Unavailable in combat." end
     end
     frame.summary:SetText(message)
-    refreshChanges(plan)
+    local preview = edited and not db.hideChanges and ns.PlanResolved(effective, catalog) or plan
+    refreshChanges(preview, edited)
     return plan, changes, useProfile
 end
 
@@ -636,7 +638,8 @@ local function confirmApply()
     if InCombatLockdown() then return end
 
     local oneOff = hasEdits() or not profileName
-    local target = oneOff and "these addon changes" or ('profile "%s" (%s)'):format(profileName, ns.VariantLabel(scope))
+    local target = hasEdits() and "only your edited addon choices" or oneOff and "these addon changes"
+        or ('profile "%s" (%s)'):format(profileName, ns.VariantLabel(scope))
     local text = ("Apply %s to this character and reload the UI?\n\n%s"):format(target, planMessage(plan))
     if oneOff then
         text = text .. "\n\nThe manager will return to Current Character. Saved profiles won't change."

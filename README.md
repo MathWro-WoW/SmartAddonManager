@@ -26,7 +26,7 @@ Selecting a variant previews it in **Changes if applied**. Choose **Apply & Relo
 - **Save…** updates only the layer you're editing. Class and character overrides appear first; use **Inherit** to fall back to the setting from the lower layers.
 - **Other Classes…** lets you edit another class's overrides without logging into that class or changing the addons on your current character.
 - **Save as New Profile…** captures your Current Character list or copies a saved profile with its layers. From **Current Character**, choose a profile under **Save… → Replace Baseline** to refresh its baseline while keeping its class and character overrides and choices for unavailable addons.
-- Applying **unsaved** addon edits makes a one-off change for this character instead of updating the saved profile. Deleting a profile doesn't toggle any addons.
+- While editing, **Profile draft preview** shows the full variant with your edits included. **Apply & Reload** still applies only the edited addons as a one-off change; use **Save…** to update the profile. Deleting a profile doesn't toggle any addons.
 
 ## Review profile differences at login
 
