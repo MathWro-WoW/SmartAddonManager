@@ -1,6 +1,8 @@
 # Smart Addon Manager
 
-Manage enabled addons per character in **World of Warcraft Forever** and **Retail**. Open **Esc → AddOns** or type `/sam` in game. The character-selection AddOns menu stays unchanged.
+Manage addon setups per character in **World of Warcraft Forever** and **Retail** with shared profiles and class or character overrides. Preview changes before switching profiles, and review addon differences at login.
+
+Open **Esc → AddOns** or type `/sam` in game. The character-selection AddOns menu stays unchanged.
 
 ## Manage addons without a profile
 
