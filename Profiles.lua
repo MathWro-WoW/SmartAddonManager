@@ -138,8 +138,9 @@ function ns.PlanChanges(catalog, edits, effective)
     return plan
 end
 
-function ns.PlanResolved(requested, catalog)
+function ns.PlanResolved(requested, catalog, explainDependencies)
     local desired, missing, enable, disable = {}, {}, {}, {}
+    local requiredBy
     local names = {}
     for name in pairs(catalog) do names[name:lower()] = name end
 
@@ -151,6 +152,10 @@ function ns.PlanResolved(requested, catalog)
             for _, dep in ipairs(info.deps) do
                 local installed = names[dep:lower()]
                 if installed then
+                    if explainDependencies and not requested[installed] then
+                        requiredBy = requiredBy or {}
+                        requiredBy[installed] = requiredBy[installed] or name
+                    end
                     include(installed)
                 elseif not C_AddOns.DoesAddOnExist(dep) then
                     missing[dep] = true
@@ -171,11 +176,12 @@ function ns.PlanResolved(requested, catalog)
         if info.enabled and not desired[name] then disable[#disable + 1] = name end
     end
     table.sort(disable)
-    return { enable = enable, disable = disable, missing = sortedKeys(missing) }
+    return { enable = enable, disable = disable, missing = sortedKeys(missing) }, requiredBy
 end
 
 function ns.Plan(profile, class, character, catalog)
-    return ns.PlanResolved(ns.Resolve(profile, class, character), catalog)
+    local plan = ns.PlanResolved(ns.Resolve(profile, class, character), catalog)
+    return plan
 end
 
 function ns.Apply(plan, character)

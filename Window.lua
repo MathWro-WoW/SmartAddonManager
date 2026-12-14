@@ -7,6 +7,7 @@ local applyDialog = "SMARTADDONMANAGER_APPLY"
 local discardDialog = "SMARTADDONMANAGER_DISCARD_EDITS"
 local frame, loginChanges, skin, db, catalog, character, class, scope, profileName, currentEdits
 local className, characterName, otherClass, otherClasses
+local rowChoices, rowRequiredBy
 local profileEdits = {}
 local inheritChoice = ns.INHERIT
 local changeRowHeight = 20
@@ -102,6 +103,10 @@ local function showAddonTooltip(widget)
             GameTooltip:AddLine(info.notes, 1, 1, 1, true)
         end
         if info.title ~= entry.name then GameTooltip:AddLine(entry.name) end
+        if entry.requiredBy then
+            GameTooltip:AddLine(("Required by %s when applying this profile, even if its checkbox is off."):format(entry.requiredBy),
+                1, 0.82, 0, true)
+        end
     else
         GameTooltip:AddLine("Not installed. The saved choice is kept.", 1, 0.82, 0, true)
     end
@@ -286,12 +291,16 @@ local function planMessage(plan)
     return ("Enable %d, disable %d."):format(#plan.enable, #plan.disable)
 end
 
-local function resolveSelection(profile)
-    local classLayer, characterLayer = ns.VariantLayers(scope, otherClass and otherClass.token or class, character)
-    return ns.Resolve(profile, classLayer, characterLayer, scope, hasEdits() and profileEdits or nil), classLayer, characterLayer
+local function selectionLayers()
+    return ns.VariantLayers(scope, otherClass and otherClass.token or class, character)
 end
 
-local function refreshSummary(message, effective)
+local function resolveSelection(profile)
+    local classLayer, characterLayer = selectionLayers()
+    return ns.Resolve(profile, classLayer, characterLayer, scope, hasEdits() and profileEdits or nil)
+end
+
+local function refreshSummary(message, effective, profilePlan)
     local inCombat = InCombatLockdown()
     if frame.appearance then frame.appearance:SetEnabled(not inCombat) end
     local profile = viewedProfile()
@@ -312,8 +321,7 @@ local function refreshSummary(message, effective)
         effective = effective or resolveSelection(profile)
         plan = ns.PlanChanges(catalog, profileEdits, effective)
     elseif profile then
-        local classLayer, characterLayer = ns.VariantLayers(scope, class, character)
-        plan = ns.Plan(profile, classLayer, characterLayer, catalog)
+        plan = profilePlan or ns.PlanResolved(resolveSelection(profile), catalog)
     else
         plan = ns.PlanChanges(catalog, currentEdits)
     end
@@ -336,7 +344,7 @@ local function refreshSummary(message, effective)
         if changes and inCombat then message = message .. " Unavailable in combat." end
     end
     frame.summary:SetText(message)
-    local preview = edited and not db.hideChanges and ns.PlanResolved(effective, catalog) or plan
+    local preview = edited and not db.hideChanges and (profilePlan or ns.PlanResolved(effective, catalog)) or plan
     refreshChanges(preview, edited)
     return plan, changes, useProfile
 end
@@ -344,8 +352,7 @@ end
 local function refreshRows(keepScroll)
     local profile = viewedProfile()
     local entries, seen = {}, {}
-    local effective, classLayer, characterLayer
-    if profile then effective, classLayer, characterLayer = resolveSelection(profile) end
+    local classLayer, characterLayer = selectionLayers()
     local layer = profile and ns.Layer(profile, scope, layerKey())
     local query = frame.search:GetText():lower()
     local function add(name, info)
@@ -357,14 +364,15 @@ local function refreshRows(keepScroll)
             local enabled, override
             if profile then
                 local choice = profileEdits[name]
-                enabled = effective[name]
+                enabled = rowChoices[name]
                 override = scope ~= "base" and choice ~= inheritChoice and (choice ~= nil or layer and layer[name] ~= nil)
             else
                 enabled = currentEdits[name]
                 if enabled == nil then enabled = info.enabled end
             end
+            local requiredBy = rowRequiredBy and rowRequiredBy[name]
             entries[#entries + 1] = { name = name, info = info, label = label, sortKey = sortKey, enabled = enabled,
-                override = override, missing = not info }
+                override = override, missing = not info, requiredBy = requiredBy and catalog[requiredBy].title }
         end
     end
     for name, info in pairs(catalog) do add(name, info) end
@@ -387,7 +395,18 @@ local function refreshRows(keepScroll)
     frame.empty:SetShown(#entries == 0)
     frame.empty:SetText(query == "" and "No addons to show." or "No matching addons.")
     frame.list:SetDataProvider(CreateDataProvider(entries), keepScroll)
-    return effective
+end
+
+local function refreshEditor(keepScroll, message)
+    local profile = viewedProfile()
+    local plan
+    rowChoices, rowRequiredBy = nil, nil
+    if profile then
+        rowChoices = resolveSelection(profile)
+        plan, rowRequiredBy = ns.PlanResolved(rowChoices, catalog, true)
+    end
+    refreshRows(keepScroll)
+    refreshSummary(message, rowChoices, plan)
 end
 
 local function dismissDialogs()
@@ -406,7 +425,7 @@ local function showSelection()
     frame.delete:SetShown(selected)
     frame.save:GenerateMenu()
     frame.heading:SetText(selected and "Viewing layer: " .. layerLabel(scope, otherClass) or "Installed addons")
-    refreshSummary(nil, refreshRows())
+    refreshEditor()
 end
 
 local function selectProfile(name, layer, selectedClass)
@@ -457,8 +476,7 @@ end
 local function discardEdits()
     profileEdits = {}
     frame.save:GenerateMenu()
-    refreshRows(ScrollBoxConstants.RetainScrollPosition)
-    refreshSummary()
+    refreshEditor(ScrollBoxConstants.RetainScrollPosition)
 end
 
 local function saveEdits()
@@ -498,7 +516,7 @@ local function stageChoice(row, choice)
         end
         if wasClean ~= (next(currentEdits) == nil) then frame.save:GenerateMenu() end
     end
-    refreshSummary(nil, refreshRows(ScrollBoxConstants.RetainScrollPosition))
+    refreshEditor(ScrollBoxConstants.RetainScrollPosition)
 end
 
 local function initializeRow(row, entry)
@@ -528,6 +546,8 @@ local function initializeRow(row, entry)
     local state = ""
     if entry.missing then
         state = "Not installed"
+    elseif entry.requiredBy then
+        state = "Required on apply"
     elseif entry.override then
         state = entry.enabled and "Enabled here" or "Disabled here"
     elseif scope ~= "base" then
@@ -627,7 +647,7 @@ StaticPopupDialogs[applyDialog] = {
             ReloadUI()
         else
             catalog = ns.ReadCatalog(character)
-            refreshSummary(message)
+            refreshEditor(ScrollBoxConstants.RetainScrollPosition, message)
         end
     end,
 }
@@ -841,6 +861,7 @@ local function openWindow()
     characterName = UnitName("player")
     SmartAddonManagerDB = SmartAddonManagerDB or { profiles = {} }
     db = SmartAddonManagerDB
+    if frame then frame.search:SetText("") end
     catalog = ns.ReadCatalog(character)
     if not hasEdits() then
         local applied = appliedProfile()
@@ -850,7 +871,6 @@ local function openWindow()
         currentEdits = {}
     end
     if not frame then createWindow() end
-    frame.search:SetText("")
     frame:Show()
     frame.profile:GenerateMenu()
     frame.scope:GenerateMenu()

@@ -23,6 +23,8 @@ Use this reference when changing profile selection, saves, apply/restore plans, 
 
 **Changes if applied** previews the saved variant when clean or staged standalone changes in **Current Character**. While editing a profile, **Profile draft preview** compares the full variant including the draft against live flags. An edit that already matches live flags must not hide another difference in the variant. The **One-off apply** summary and confirmation still describe only the staged addons; applying a draft must not apply the full variant. Hide the panel if the preview has no actionable changes or **Show changes** is off. Variant previews and saved-variant plans (including login restore) include required dependencies even when a layer excludes them; one-off plans cover only the staged choices. Report missing addons separately and keep the saved choices.
 
+If a required dependency is off in the resolved layer choices but needed by the variant, leave its checkbox editable and show **Required on apply** with a requiring addon in the tooltip. Use the same dependency resolution for the row explanation and full-variant preview, independent of search and **Show changes**. Do not write dependencies into the profile just to match the plan.
+
 Refresh the live catalog before confirming a manager apply. Combat blocks live writes, not browsing or saving a draft to a profile. Apply writes only to the current GUID. If WoW rejects some requested changes, successful writes remain saved and neither flow reloads or changes tracking. The manager reports the failure and refreshes the preview; a failed login restore leaves its dialog open.
 
 ## Saving and deleting
