@@ -9,7 +9,6 @@ local frame, loginChanges, skin, db, catalog, character, class, scope, profileNa
 local className, characterName, otherClass, otherClasses
 local profileEdits = {}
 local inheritChoice = ns.INHERIT
-local scopeLabels = { base = "Baseline", class = "Class Overrides", character = "Character Overrides" }
 local changeRowHeight = 20
 local footerHeight = 65
 
@@ -468,6 +467,15 @@ local function saveEdits()
     discardEdits()
 end
 
+local function saveCurrentClassEdits(name)
+    local profile = db.profiles[name]
+    if profileName or not profile or not next(currentEdits) then return end
+    for addon, choice in pairs(currentEdits) do
+        ns.SetChoice(profile, "class", class, addon, choice)
+    end
+    refreshSummary(("Saved edits to %s — %s."):format(name, layerLabel("class")))
+end
+
 local function stageChoice(row, choice)
     StaticPopup_Hide(applyDialog)
     local profile, name = viewedProfile(), row:GetElementData().name
@@ -481,10 +489,14 @@ local function stageChoice(row, choice)
             profileEdits[name] = choice == nil and inheritChoice or choice
         end
         if hadEdits ~= hasEdits() then frame.save:GenerateMenu() end
-    elseif choice == catalog[name].enabled then
-        currentEdits[name] = nil
     else
-        currentEdits[name] = choice
+        local wasClean = next(currentEdits) == nil
+        if choice == catalog[name].enabled then
+            currentEdits[name] = nil
+        else
+            currentEdits[name] = choice
+        end
+        if wasClean ~= (next(currentEdits) == nil) then frame.save:GenerateMenu() end
     end
     refreshSummary(nil, refreshRows(ScrollBoxConstants.RetainScrollPosition))
 end
@@ -696,18 +708,26 @@ local function createWindow()
     frame.save = dropdown(257, -42, 155, function(_, menu)
         menu:SetScrollMode(320)
         if profileName then
-            menu:CreateButton("Save " .. scopeLabels[scope], saveEdits):SetEnabled(hasEdits())
+            menu:CreateTitle(profileName)
+            local target = scope == "class" and ((otherClass and otherClass.name or className) .. " Overrides")
+                or scope == "character" and (characterName .. " Overrides") or "Baseline"
+            menu:CreateButton("Save " .. target, saveEdits):SetEnabled(hasEdits())
             menu:CreateButton("Save as New Profile…", confirmSaveAs)
             menu:CreateButton("Discard Unsaved Edits", discardEdits):SetEnabled(hasEdits())
             return
         end
+        menu:CreateTitle("Current Character")
         menu:CreateButton("Save as New Profile…", confirmSaveAs)
         if next(db.profiles) then
+            local names = profileNames()
+            local classMenu = menu:CreateButton("Save edits to " .. className .. " overrides")
+            classMenu:SetEnabled(next(currentEdits) ~= nil)
+            for _, name in ipairs(names) do classMenu:CreateButton(name, saveCurrentClassEdits, name) end
             menu:CreateTitle("Replace Baseline")
             local function confirmUpdate(name)
                 StaticPopup_Show(updateDialog, name, nil, { name = name, profile = db.profiles[name] })
             end
-            for _, name in ipairs(profileNames()) do menu:CreateButton(name, confirmUpdate, name) end
+            for _, name in ipairs(names) do menu:CreateButton(name, confirmUpdate, name) end
         end
     end)
     frame.save:SetDefaultText("Save…")

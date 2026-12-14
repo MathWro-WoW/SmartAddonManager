@@ -29,7 +29,8 @@ Refresh the live catalog before confirming a manager apply. Combat blocks live w
 
 | Action | Saved result |
 | --- | --- |
-| **Save Baseline**, **Save Class Overrides**, **Save Character Overrides** | Commit only the staged choices in the selected layer. Clear the draft. No other layer, live flag, or applied assignment changes. |
+| **Save Baseline** / **Save [class or character] Overrides** | Name the selected profile and layer in the menu. Commit only the staged choices in that layer and clear the draft. No other layer, live flag, or applied assignment changes. |
+| **Save edits to [class] overrides** from standalone **Current Character** | With pending checkbox edits, offer existing profiles as destinations. Write only the staged enables and disables to the chosen profile's current-class layer. Keep the standalone draft, live flags, and applied assignment unchanged. |
 | **Save as New Profile…** from standalone **Current Character** | Capture the managed installed list plus the standalone draft as a new Baseline, with empty class/character layers. Open the new profile without applying it. |
 | **Save as New Profile…** from a saved profile | Copy all layers, merge the staged choices only into the copy's selected layer, and open the copy without applying it. The source remains unchanged. |
 | **Replace Baseline** from standalone **Current Character** | After confirmation, replace the target's installed Baseline choices from live flags plus the standalone draft. Retain its unavailable Baseline entries and all class/character overrides. Open the updated profile without applying it. |
