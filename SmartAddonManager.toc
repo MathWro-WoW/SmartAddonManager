@@ -4,6 +4,7 @@
 ## Version: 1.1.0
 ## SavedVariables: SmartAddonManagerDB
 ## OptionalDeps: EllesmereUI, Blizzard_GameMenu
+## X-Curse-Project-ID: 1874723
 
 Profiles.lua
 Login.lua
