@@ -1,39 +1,33 @@
 # Smart Addon Manager
 
-Manage addon setups per character in **World of Warcraft Forever** and **Retail** with shared profiles and class or character overrides. Preview changes before switching profiles, and review addon differences at login.
+**Set up your addons once, then customise them for each alt.** Use one shared list, add PallyPower for your paladins and keep GatherMate on just your farming character. Or skip profiles entirely and simply turn addons on and off.
 
-Open **Esc → AddOns** or type `/sam` in game. The character-selection AddOns menu stays unchanged.
+Open **Esc → AddOns** or type `/sam` in World of Warcraft Forever or Retail. The character-selection menu stays unchanged.
 
-## Manage addons without a profile
+## Turn off an addon temporarily
 
-- Search addons by name and hover over them to read their descriptions.
-- Check or uncheck individual addons in **Current Character**, or use **Enable All** and **Disable All**. The bulk buttons switch to standalone **Current Character** and include addons hidden by search.
-- The **Changes if applied** panel shows what will turn on (`+`) or off (`−`). Use **Show changes** to hide or restore the panel.
-- **Apply & Reload** applies the changes to this character only. Saved profiles aren't changed.
+Uncheck the addon and choose **Apply & Reload**. This changes only the character you're playing. Even if you're using a profile, you stay assigned to it and the saved list doesn't change.
 
-## Switch between profile variants
+- Search by name and hover for a description. **Enable All** and **Disable All** include addons hidden by search.
+- **Show changes** previews what will turn on or off. **Discard** cancels pending choices.
+- **Restore** replaces pending selections with your assigned profile, including addons hidden by search. Adjust the checkboxes, **Discard** to return to live selections, or **Apply & Reload**. Deliberate local changes won't prompt you to undo them on reload; you can review them at your next character login.
 
-Save a list with **Save… → Save as New Profile…** and reuse it across your characters on the same client. Choose which layers to use:
+## Share a setup
 
-- **Baseline:** shared choices only.
-- **Class:** Baseline plus your class's overrides.
-- **Character:** Baseline plus your class's and character's overrides.
+1. Choose **Create Profile…** and name your current selection, including pending changes. Choose whether to use it on this character.
+2. On another character, choose **Switch Profile** and pick the same profile. Preview changes before activating. If everything already matches, no reload is needed.
+3. Choose how much to include. **Shared** is the starting list. **Class** adds exceptions for your class. **Personal** adds exceptions for this character, which take priority over both.
 
-Selecting a variant previews it in **Changes if applied**. Choose **Apply & Reload** to switch, or **Use Profile** if the enabled addons already match. **Active profile** shows what you're using; **Viewing layer** shows what you're editing. Selecting a different layer doesn't apply it automatically.
+Profiles are shared across your characters on the same client. Each character chooses its own profile. **Switch Profile → Stop Using Profile** keeps the enabled addons but stops following the profile.
 
-## Edit, copy, or replace profiles
+## Make changes permanent
 
-- **Save…** names the profile and layer you're editing and saves only that layer. Class and character overrides appear first; use **Inherit** to fall back to the setting from the lower layers.
-- In **Current Character**, **Save edits to [class] overrides** saves only your pending checkbox edits to the chosen profile's class layer. It doesn't activate the profile or replace its baseline.
-- **Other Classes…** lets you edit another class's overrides without logging into that class or changing the addons on your current character.
-- **Save as New Profile…** captures your Current Character list or copies a saved profile with its layers. From **Current Character**, choose a profile under **Save… → Replace Baseline** to refresh its baseline while keeping its class and character overrides and choices for unavailable addons.
-- While editing, **Profile draft preview** shows the full variant with your edits included. **Apply & Reload** still applies only the edited addons as a one-off change; use **Save…** to update the profile. Deleting a profile doesn't toggle any addons.
-- Each addon follows its own checkbox. A profile won't turn on other addons automatically, even if a selected addon needs them to load.
+Use **Save to Profile…** to choose which changes to save and who should use them. Saving alone doesn't change enabled addons. More specific settings can still take priority. Other characters can review relevant updates when they log in.
 
-## Review profile differences at login
+Use **Manage Profiles** to see who uses a profile, edit shared settings, customise another class or character, or reset exceptions to the inherited choice. Returning characters become identifiable as they log in. Replacing the shared list keeps class and personal exceptions and saved choices for unavailable addons. Deleting a profile disconnects its characters without toggling addons.
 
-When your enabled addons differ from your last applied variant, the login popup previews the difference. It catches newly enabled addons and changes to shared profiles while you were on another character.
+## At login
 
-- **Restore & Reload** reapplies your last variant with its latest saved choices.
-- **Add to Profile…** saves a newly installed, enabled addon to Baseline, Class, or Character without switching variants.
-- **Leave for Now** keeps your enabled addons as they are and offers to review the differences next time.
+Review differences before restoring your setup. Newly enabled installations can be added to your profile instead. You can also leave your current setup alone.
+
+Smart Addon Manager controls which addons are enabled, not their internal settings. Dependencies aren't automatically selected. Applying changes is unavailable in combat. Optional EllesmereUI skinning is supported.

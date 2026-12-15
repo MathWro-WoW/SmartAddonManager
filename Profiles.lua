@@ -58,7 +58,7 @@ function ns.CopyProfile(profiles, input, source)
     return name
 end
 
-local variantLabels = { base = "Baseline only", class = "Baseline + Class", character = "Baseline + Class + Character" }
+local variantLabels = { base = "Shared", class = "Shared + Class", character = "Shared + Class + Personal" }
 
 function ns.VariantLabel(variant)
     return variantLabels[variant] or variantLabels.character

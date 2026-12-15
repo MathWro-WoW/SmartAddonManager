@@ -1,11 +1,12 @@
 local ns = {}
 local guid = "paladin"
 local enabled, installed, frames, timers, popup, menu, inCombat
-local reloads, addonWrites, personal
+local reloads, addonWrites, personal, rejected
 
 function UnitGUID() return guid end
 function UnitClass() return "Paladin", "PALADIN" end
 function UnitName() return "Tester" end
+function GetRealmName() return guid == "untracked" and "Other Realm" or "Home Realm" end
 function InCombatLockdown() return inCombat end
 function ReloadUI() reloads = reloads + 1 end
 function CreateFrame()
@@ -47,6 +48,7 @@ RED_FONT_COLOR = { GetRGB = function() return 1, 0, 0 end }
 
 local function setEnabled(addon, character, state)
     assert(character == guid, "must only change the current character's addon flags")
+    if addon == rejected then return end
     enabled[addon] = state
     addonWrites = addonWrites + 1
 end
@@ -81,18 +83,28 @@ end
 function StaticPopup_FindVisible(id) return popup and popup.id == id and popup or nil end
 function StaticPopup_Hide(id) if popup and popup.id == id then popup = nil end end
 C_Timer = { After = function(_, callback) timers[#timers + 1] = callback end }
+local function newMenu()
+    local entries = {}
+    function entries:SetScrollMode() end
+    function entries:CreateTitle(text) self.title = text end
+    function entries:SetEnabled(state) self.enabled = state end
+    function entries:CreateButton(text, callback, data)
+        local choice = newMenu()
+        choice.enabled = true
+        function choice.pick() callback(data) end
+        self[text] = choice
+        return choice
+    end
+    return entries
+end
 MenuUtil = { CreateContextMenu = function(owner, generate)
-    menu = {}
-    generate(owner, { CreateButton = function(_, text, callback, data)
-        local choice = { pick = function() callback(data) end, enabled = true }
-        menu[text] = choice
-        return { SetEnabled = function(_, state) choice.enabled = state end }
-    end })
+    menu = newMenu()
+    generate(owner, menu)
 end }
 
-local function event(name)
+local function event(name, ...)
     for _, frame in ipairs(frames) do
-        if frame.events[name] then frame:OnEvent(name) end
+        if frame.events[name] then frame:OnEvent(name, ...) end
     end
 end
 
@@ -117,10 +129,11 @@ local function loadAddon()
     end
 end
 
-local function login(character)
+local function login(character, reloading)
     guid = character or "paladin"
     loadAddon()
     event("PLAYER_LOGIN")
+    event("PLAYER_ENTERING_WORLD", not reloading, reloading)
     flushTimers()
 end
 
@@ -131,8 +144,40 @@ local function setup()
         appliedProfiles = { paladin = { name = "Daily", seen = { Bags = true, PallyPower = true, Gather = true, Old = true } } } }
     enabled = { Bags = true, PallyPower = true, Gather = true, Old = true, MapPins = true, PaladinLib = true }
     installed = { "Bags", "PallyPower", "Gather", "Old", "MapPins", "PaladinLib", "DisabledNew" }
-    reloads, addonWrites, inCombat = 0, 0, false
+    reloads, addonWrites, inCombat, rejected = 0, 0, false, nil
 end
+
+setup()
+SmartAddonManagerDB = nil
+login("untracked")
+login()
+local characters = SmartAddonManagerDB and SmartAddonManagerDB.characters
+assert(characters and characters.untracked.name == "Tester" and characters.untracked.realm == "Other Realm"
+    and characters.paladin.name == "Tester" and characters.paladin.realm == "Home Realm"
+    and characters.paladin.class == "PALADIN" and characters.paladin.className == "Paladin" and not popup,
+    "same-named characters must be collected separately even before a profile exists")
+
+setup()
+enabled.Old, enabled.MapPins = false, false
+login()
+local assignment = SmartAddonManagerDB.appliedProfiles.paladin
+assert(ns.ApplyLocal(SmartAddonManagerDB, guid, { disable = { "Bags" }, enable = { "Old" } }))
+assert(not enabled.Bags and enabled.Old and personal.base.Bags and not personal.base.Old
+    and SmartAddonManagerDB.appliedProfiles.paladin == assignment, "local apply must keep the saved setup and assignment")
+login(nil, true)
+assert(not popup, "local edits must survive reload without a restore prompt")
+installed[#installed + 1] = "NewPins"
+enabled.NewPins = true
+login(nil, true)
+assert(popup and popup.canAdd and popup.changes == "- NewPins", "only unrelated changes should prompt on reload")
+click("OnAccept")
+login(nil, true)
+assert(not popup and enabled.Old and not enabled.Bags, "restoring another addon must preserve local edits")
+login()
+assert(popup and popup.changes == "- Old|+ Bags" and popup.text:find("local", 1, true),
+    "next character login must identify and offer to restore both local edits")
+click("OnAccept")
+assert(enabled.Bags and not enabled.Old)
 
 for _, variant in ipairs({ "base", "class", "character" }) do
     setup()
@@ -177,8 +222,8 @@ personal.character.paladin.NewPins = false
 login()
 assert(popup and popup.canAdd and popup.changes == "- MapPins|- NewPins", "Baseline must not restore unused overrides")
 click("OnAlt")
-assert(menu.Baseline.enabled, "an exclusion outside the active variant must not block saving to Baseline")
-menu["Class: Paladin (other variant)"].pick()
+assert(menu.Shared.enabled, "an inactive exclusion must not block saving to Shared")
+menu["Class: Paladin (not included)"].pick()
 flushTimers()
 assert(personal.class.PALADIN.NewPins and not personal.base.NewPins and enabled.NewPins and addonWrites == 0,
     "saving to another variant may change the saved layer but must not switch variants or change live addon flags")
@@ -194,11 +239,16 @@ ns.TrackProfile(SmartAddonManagerDB, guid, "Daily", ns.ReadCatalog(guid))
 personal.base.Old, personal.base.MapPins = nil, true
 SmartAddonManagerDB.hideChanges = true
 login("returning-alt")
-assert(popup and popup.changes == "- Old|+ MapPins" and not popup.canAdd,
+assert(popup and popup.changes == "- Old|+ MapPins" and not popup.canAdd and popup.text:find("updated", 1, true),
     "a returning alt must see what the saved profile would enable and disable even without newly installed addons")
 click("OnCancel")
 assert(enabled.Old and not enabled.MapPins and addonWrites == 0, "leaving the preview must not apply the new profile")
+login("returning-alt", true)
+assert(not popup, "a declined update must not immediately return on reload")
+login("returning-alt", true)
+assert(not popup, "a declined update must remain deferred across repeated reloads")
 login("returning-alt")
+assert(popup and popup.text:find("updated", 1, true), "a deferred update is still a known change next login")
 click("OnAccept")
 assert(not enabled.Old and enabled.MapPins and enabled.PallyPower and not enabled.Gather and reloads == 1,
     "restoring a returning alt must use today's baseline, its class, and only its own character overrides")
@@ -211,7 +261,8 @@ assert(not popup, "another character's profile or the last browsed profile must 
 login()
 assert(popup and popup.text:find("MapPins", 1, true) and popup.text:find("Daily", 1, true) and popup.canAdd,
     "login must prompt for the new enabled addon against the character's applied profile")
-assert(popup.changes == "- MapPins|- Old", "the new-addon popup must show all changes that Restore would make")
+assert(popup.changes == "- MapPins|- Old" and not popup.text:find("updated", 1, true),
+    "without a previous saved snapshot show all differences but don't claim a profile update")
 click("OnCancel")
 assert(not popup and addonWrites == 0 and reloads == 0 and not personal.base.MapPins, "Leave for Now must not change flags or saved layers")
 login()
@@ -226,7 +277,7 @@ login()
 assert(popup and not popup.canAdd and popup.changes == "- DisabledNew",
     "manually enabling a known addon may cause drift, but must not be offered as a new installation")
 
-for layer, choice in pairs({ base = "Baseline", class = "Class: Paladin", character = "Character: Tester" }) do
+for layer, choice in pairs({ base = "Shared", class = "Class: Paladin", character = "Personal: Tester" }) do
     setup()
     login()
     click("OnAlt")
@@ -247,7 +298,7 @@ setup()
 personal.character.paladin.MapPins = false
 login()
 click("OnAlt")
-assert(not menu.Baseline.enabled and not menu["Class: Paladin"].enabled and menu["Character: Tester"].enabled,
+assert(not menu.Shared.enabled and not menu["Class: Paladin"].enabled and menu["Personal: Tester"].enabled,
     "a higher-layer exclusion must not offer a save that cannot keep the addon enabled")
 
 setup()
@@ -255,12 +306,97 @@ installed[#installed + 1] = "SecondAddon"
 enabled.SecondAddon = true
 login()
 click("OnAlt")
-menu.Baseline.pick()
+assert(menu.MapPins and menu.SecondAddon and menu["All new addons"], "review new addons individually or as a batch")
+menu["All new addons"].Shared.pick()
 flushTimers()
-assert(popup and popup.text:find("SecondAddon", 1, true) and not personal.base.SecondAddon,
-    "saving one of multiple new addons must leave the other available for its own choice")
+assert(personal.base.MapPins and personal.base.SecondAddon and not personal.base.Old
+    and popup and popup.changes == "- Old" and not popup.canAdd and addonWrites == 0,
+    "batch save must only add new installations and leave unrelated differences for review")
+
+setup()
+installed[#installed + 1] = "SecondAddon"
+enabled.SecondAddon = true
+personal.character.paladin.MapPins = false
+login()
+click("OnAlt")
+assert(not menu["All new addons"].Shared.enabled and menu.SecondAddon.Shared.enabled,
+    "a blocked item must prevent an ineffective batch save, not an individual save")
+menu.MapPins["Keep locally"].pick()
+flushTimers()
+assert(popup and popup.text:find("SecondAddon", 1, true) and popup.changes == "- Old|- SecondAddon"
+    and not personal.base.MapPins and personal.character.paladin.MapPins == false,
+    "keeping one new addon locally must leave all saved choices and other additions intact")
+click("OnAlt")
+menu.Shared.pick()
+flushTimers()
+assert(enabled.MapPins and personal.base.SecondAddon and popup.changes == "- Old" and addonWrites == 0)
+click("OnAccept")
+login(nil, true)
+assert(not popup and enabled.MapPins, "restoring another difference must preserve an intentional local addition")
+login()
+assert(popup and not popup.canAdd and popup.changes == "- MapPins" and popup.text:find("local", 1, true),
+    "kept installations become local changes, not repeated new-install prompts")
+
+setup()
+enabled.MapPins, enabled.Old = false, false
+login()
+assert(ns.ApplyLocal(SmartAddonManagerDB, guid, { disable = { "Bags" }, enable = {} }))
+personal.base.Old = true
+enabled.Gather = false
+installed[#installed + 1] = "NewPins"
+enabled.NewPins = true
+login()
+assert(popup and popup.changes == "+ Old" and popup.text:find("updated", 1, true) and popup.canAdd,
+    "only a confirmed update should be in the update plan alongside local changes, unknown drift and new addons")
+click("OnAlt")
+menu["Keep locally"].pick()
+flushTimers()
+click("OnAlt")
+menu["Local changes"].pick()
+flushTimers()
+assert(popup and popup.changes == "+ Bags", "a mixed login must still offer restoration of earlier local edits")
+click("OnAlt")
+menu["Profile updates"].pick()
+flushTimers()
+click("OnAccept")
+assert(enabled.Old and not enabled.Bags and not enabled.Gather and enabled.NewPins and reloads == 1,
+    "applying updates must preserve unrelated intentional and uncertain differences")
+login(nil, true)
+assert(not popup, "a deliberate update must not immediately reopen the other reviews")
+
+setup()
+login()
 click("OnCancel")
-assert(not popup and enabled.SecondAddon, "deferring the remaining addon must leave it enabled")
+login(nil, true)
+assert(not popup, "declining must defer both new addons and uncertain differences through a reload")
+installed[#installed + 1] = "Later"
+enabled.Later = true
+login(nil, true)
+assert(popup and popup.canAdd and popup.changes == "- Later", "deferral must not hide a different installation")
+click("OnCancel")
+login()
+assert(popup and popup.changes == "- Later|- MapPins|- Old", "all deferred differences return next login")
+ns.DismissLoginPrompt()
+login(nil, true)
+assert(not popup, "opening the manager must also dismiss the review through a deliberate reload")
+
+setup()
+enabled.MapPins, enabled.Old = false, false
+login()
+installed = { "PallyPower", "Gather", "Old", "MapPins", "PaladinLib", "DisabledNew" }
+login()
+assert(not popup and personal.base.Bags, "missing-only changes must not prompt or erase choices")
+installed[#installed + 1] = "Bags"
+enabled.Bags = false
+login()
+assert(popup and not popup.canAdd and popup.changes == "+ Bags" and not popup.text:find("updated", 1, true),
+    "reinstalling a previously saved addon must offer the saved choice without inventing a profile update")
+
+setup()
+SmartAddonManagerDB.appliedProfiles.paladin.seen = nil
+login()
+assert(popup and not popup.canAdd and not popup.text:find("updated", 1, true),
+    "legacy assignments without an inventory cannot prove that enabled addons are new")
 
 setup()
 login()
@@ -272,6 +408,25 @@ assert(popup and addonWrites == 0 and reloads == 0, "a restore attempted in comb
 inCombat = false
 event("PLAYER_REGEN_ENABLED")
 assert(popup.restore.enabled, "restore must be available again after combat")
+
+setup()
+login()
+rejected = "Old"
+click("OnAccept")
+assert(popup and popup.changes == "- Old" and not popup.canAdd and popup.text:find("Old", 1, true)
+    and enabled.Old and not enabled.MapPins and reloads == 0,
+    "a partially failed restore must report the rejected addon and refresh the plan without reloading")
+rejected = nil
+click("OnAccept")
+assert(not enabled.Old and addonWrites == 2 and reloads == 1, "retry must only write outstanding changes")
+
+setup()
+login()
+click("OnAlt")
+ns.TrackProfile(SmartAddonManagerDB, guid)
+menu.Shared.pick()
+assert(not personal.base.MapPins and not SmartAddonManagerDB.appliedProfiles[guid],
+    "an open menu must not write through an assignment that was removed")
 
 setup()
 guid = "paladin"

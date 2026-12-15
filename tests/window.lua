@@ -1,0 +1,152 @@
+-- Exercise native control callbacks without a game client.
+local ns, widgets, buttons, dialogs = {}, {}, {}, {}
+local flags = { Bags = true, Map = false, Meter = true }
+local combat, reloads = false, 0
+local profile = { base = { Bags = true, Meter = true }, class = {}, character = {} }
+SmartAddonManagerDB = { profiles = { Daily = profile }, appliedProfiles = { hero = { name = 'Daily', seen = {} } } }
+function UnitGUID() return 'hero' end
+function UnitName() return 'Hero' end
+function UnitClass() return 'Mage', 'MAGE' end
+function InCombatLockdown() return combat end
+function ReloadUI() reloads = reloads + 1 end
+C_AddOns = {
+    GetNumAddOns = function() return 3 end,
+    GetAddOnInfo = function(i) local key = ({'Bags','Map','Meter'})[i]; return key, key end,
+    GetAddOnEnableState = function(name) return flags[name] and 2 or 0 end,
+    EnableAddOn = function(name) flags[name] = true end,
+    DisableAddOn = function(name) flags[name] = false end,
+    SaveAddOns = function() end,
+}
+StaticPopupDialogs, SlashCmdList, UISpecialFrames = {}, {}, {}
+CANCEL, tinsert = 'Cancel', table.insert
+function StaticPopup_Show(id, text, _, data) dialogs[1] = { definition = StaticPopupDialogs[id], data = data } end
+function StaticPopup_Hide() end
+local function noop() end
+local methods = {}
+function methods:SetScript(event, handler) self[event] = handler end
+methods.HookScript = methods.SetScript
+function methods:SetText(text) self.text = text; if self.kind == 'Button' then buttons[text] = self end end
+function methods:GetText() return self.text or '' end
+function methods:SetChecked(value) self.checked = value end
+function methods:GetChecked() return self.checked end
+function methods:SetEnabled(value) self.enabled = value end
+function methods:SetShown(value) self.shown = value end
+function methods:IsShown() return self.shown end
+function methods:Show() self.shown = true end
+function methods:Hide() self.shown = false; if self.OnHide then self:OnHide() end end
+function methods:GetName() return self.name end
+function methods:GetElementData() return self.entry end
+function methods:GetRight() return nil end
+function methods:CreateFontString() return CreateFrame('Font') end
+function methods:SetupMenu(callback) self.generate = callback; widgets.dropdown = self end
+function methods:ForEachFrame(callback) for _, row in pairs(self.rows or {}) do callback(row) end end
+for key in ('SetPoint SetSize SetWidth SetHeight SetFrameStrata SetClampedToScreen EnableMouse SetMovable RegisterForDrag SetJustifyH SetWordWrap SetDefaultText GenerateMenu SetHitRectInsets RegisterEvent UnregisterEvent ClearFocus ClearAllPoints SetTextColor SetAllPoints SetJustifyV'):gmatch('%S+') do methods[key] = noop end
+function CreateFrame(kind, name, parent, template)
+    local f = setmetatable({kind=kind, name=name, shown=true, parent=parent}, { __index=methods })
+    if name then widgets[name] = f end
+    if template == 'BasicFrameTemplateWithInset' then f.TitleText = f:CreateFontString() end
+    if template == 'CheckboxWithLabelTemplate' then f.Text = f:CreateFontString() end
+    if template == 'SearchBoxTemplate' then widgets.search = f end
+    return f
+end
+function CreateScrollBoxListLinearView() return {SetElementExtent=noop, SetElementInitializer=function(self, _, cb) self.init=cb end} end
+function CreateDataProvider(entries) return entries end
+ScrollBoxConstants = { RetainScrollPosition=true }
+GREEN_FONT_COLOR = {GetRGB=noop}; RED_FONT_COLOR=GREEN_FONT_COLOR
+ScrollUtil = {InitScrollBoxListWithScrollBar=function(list, _, view)
+    function list:SetDataProvider(entries)
+        self.rows = {}
+        for _, entry in ipairs(entries) do
+            local row = CreateFrame('Frame'); row.entry=entry; view.init(row,entry)
+            self.rows[entry.name]=row
+            if row.check then widgets.list=self end
+        end
+    end
+end}
+for path in io.lines('SmartAddonManager.toc') do
+    if path:match('%.lua$') then assert(loadfile(path))('SmartAddonManager',ns) end
+end
+local function click(label)
+    local button = assert(buttons[label],label)
+    assert(button.enabled ~= false,label); button:OnClick()
+end
+local function toggle(name)
+    local check = widgets.list.rows[name].check
+    check:SetChecked(not check:GetChecked()); check:OnClick()
+end
+SlashCmdList.SMARTADDONMANAGER()
+toggle('Meter')
+assert(flags.Meter and profile.base.Meter)
+click('Apply & Reload')
+assert(reloads == 1 and not flags.Meter and flags.Bags and not flags.Map, 'local apply must not need a second confirmation')
+assert(profile.base.Meter and SmartAddonManagerDB.appliedProfiles.hero.name == 'Daily')
+SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
+assert(not widgets.list.rows.Meter.check:GetChecked(), 'reopen must show live state, not the profile')
+widgets.search:SetText('Map'); widgets.search:OnTextChanged()
+click('Disable All')
+assert(flags.Bags and reloads == 1)
+local confirm = assert(dialogs[1]); confirm.definition.OnAccept(nil,confirm.data)
+combat = true
+widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_DISABLED')
+assert(not buttons['Apply & Reload'].enabled)
+combat = false
+widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_ENABLED')
+click('Apply & Reload')
+assert(not flags.Bags and reloads == 2, 'bulk must include hidden rows')
+SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
+local choices = { SetScrollMode=noop, CreateDivider=noop }
+function choices:CreateButton(label, callback) self[label]=callback end
+widgets.dropdown.generate(nil,choices)
+choices['Stop Using Profile']()
+confirm = assert(dialogs[1]); confirm.definition.OnAccept(nil,confirm.data)
+assert(not SmartAddonManagerDB.appliedProfiles.hero and not flags.Bags and not flags.Meter and reloads == 2)
+SmartAddonManagerDB.profiles.Daily = nil
+ns.RefreshMain(true)
+assert(buttons['Create Profile…'].shown and not buttons['Manage Profiles'].shown)
+click('Not Now')
+toggle('Map')
+click('Apply & Reload')
+assert(flags.Map and not SmartAddonManagerDB.appliedProfiles.hero and reloads == 3)
+SmartAddonManagerDB.profiles.Daily = profile
+ns.TrackProfile(SmartAddonManagerDB, 'hero', 'Daily', ns.ReadCatalog('hero'), 'character')
+SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
+print('Window checks passed: local apply, reopen, filtered bulk, combat, disconnect and unassigned play')
+toggle('Meter')
+widgets.search:SetText('Bags'); widgets.search:OnTextChanged()
+combat = true
+widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_DISABLED')
+dialogs[1] = nil
+click('Restore')
+assert(not dialogs[1] and widgets.list.rows.Bags.check:GetChecked() and not buttons.Restore.enabled)
+assert(not buttons['Apply & Reload'].enabled and not flags.Bags and flags.Map and reloads == 3)
+widgets.search:SetText(''); widgets.search:OnTextChanged()
+assert(not widgets.list.rows.Map.check:GetChecked() and widgets.list.rows.Meter.check:GetChecked())
+click('Discard')
+assert(not widgets.list.rows.Meter.check:GetChecked() and widgets.list.rows.Map.check:GetChecked())
+combat = false
+widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_ENABLED')
+click('Restore')
+toggle('Bags')
+assert(buttons.Restore.enabled and not widgets.list.rows.Bags.check:GetChecked())
+click('Restore')
+click('Apply & Reload')
+assert(flags.Meter and flags.Bags and not flags.Map and reloads == 4)
+assert(SmartAddonManagerDB.appliedProfiles.hero.name == 'Daily' and profile.base.Bags and not profile.base.Map)
+print('Restore checks passed: filtered changes, combat, discard, restaging and apply')
+
+-- Recreate the window with the optional skin registered before the first open.
+local theme = {
+    Shell=noop, Inset=noop, CloseButton=noop, Dropdown=noop, EditBox=noop, Checkbox=noop,
+    Font=noop, ScrollBar=noop, Button=noop, OnLooksChanged=noop, Panel=noop,
+    GetAccentColor=function() return 1,1,1 end,
+}
+EllesmereUI = { RegisterSkin=function(_, callback) callback(theme) end }
+assert(loadfile('Window.lua'))('SmartAddonManager',ns)
+SlashCmdList.SMARTADDONMANAGER()
+local prior = flags.Meter
+toggle('Meter')
+click('Discard')
+assert(widgets.list.rows.Meter.check:GetChecked() == prior and not buttons['Apply & Reload'].enabled,
+    'discard must restore the live selection in the skinned window')
+print('Skinned window callbacks passed')
+assert(loadfile('tests/manager.lua'))(ns, widgets, buttons, dialogs, click, toggle)
