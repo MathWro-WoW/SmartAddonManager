@@ -96,10 +96,15 @@ assert(not flags.Bags and reloads == 2, 'bulk must include hidden rows')
 SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
 local choices = { SetScrollMode=noop, CreateDivider=noop }
 local flyouts = {}
+MenuResponse = { CloseAll = 1 }
 function choices:CreateButton(label, callback)
     self[label] = callback
     local submenu = {}
-    function submenu:CreateButton(text, pick) self[text] = pick end
+    submenu.checked = {}
+    function submenu:CreateCheckbox(text, selected, pick)
+        self[text] = pick
+        self.checked[text] = selected()
+    end
     flyouts[label] = submenu
     return submenu
 end
@@ -145,6 +150,8 @@ SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
 local db = SmartAddonManagerDB
 db.profiles.Raid = { base = { Bags=true, Meter=true, Missing=true }, class={ MAGE={ Meter=false } }, character={ hero={ Map=true } } }
 click('Switch Profile')
+assert(flyouts['Daily (active)'].checked['Shared + Class + Personal'])
+assert(not flyouts.Raid.checked['Shared + Class + Personal'])
 choices.Raid()
 click('Hide Changes')
 assert(db.hideChanges)
@@ -162,10 +169,13 @@ click('Activate Profile')
 assert(db.appliedProfiles.hero.variant == 'base' and db.appliedProfiles.hero.name == 'Raid' and reloads == 4)
 click('Switch Profile')
 local raid = flyouts['Raid (active)']
+assert(raid.checked.Shared and not raid.checked['Shared + Class'] and not raid.checked['Shared + Class + Personal'])
 assert(widgets.list.rows.Meter.check.checked and not widgets.list.rows.Map.check.checked)
 raid['Shared + Class']()
 assert(not widgets.list.rows.Meter.check.checked and not widgets.list.rows.Map.check.checked)
 click('Switch Profile')
+assert(flyouts['Raid (active)'].checked.Shared and not flyouts['Raid (active)'].checked['Shared + Class'],
+    'preview must not move the active checkmark')
 flyouts['Raid (active)']['Shared + Class + Personal']()
 combat = true
 widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_DISABLED')

@@ -464,7 +464,12 @@ local function profileMenu(_, menu)
             stageProfile(name, active and assigned.variant or "character")
         end)
         for _, variant in ipairs({ "base", "class", "character" }) do
-            submenu:CreateButton(ns.VariantLabel(variant), function() stageProfile(name, variant) end)
+            submenu:CreateCheckbox(ns.VariantLabel(variant), function()
+                return active and (assigned.variant or "character") == variant
+            end, function()
+                stageProfile(name, variant)
+                return MenuResponse.CloseAll
+            end)
         end
     end
     menu:CreateDivider()
