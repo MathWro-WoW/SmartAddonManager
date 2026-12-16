@@ -34,7 +34,7 @@ function CreateFrame(kind, name, parent, template)
     end
     return f
 end
-local function choose(label)
+local function choose(label, excluded)
     local items, menu = {}, {}
     function menu:SetScrollMode() end
     function menu:CreateTitle() end
@@ -45,6 +45,10 @@ local function choose(label)
     function menu:CreateRadio(text, _, fn, value) return self:CreateButton(text, fn, value) end
     for _, dropdown in ipairs(menus) do
         if dropdown:IsShown() then dropdown:generate(menu) end
+    end
+    for text in pairs(items) do
+        assert(not text:find("unknown", 1, true) and not text:find("legacy", 1, true))
+        assert(not excluded or not text:find(excluded, 1, true))
     end
     for text, run in pairs(items) do
         if text:find(label, 1, true) then return run() end
@@ -87,19 +91,21 @@ assert(widgets.list.rows.Bags.check:GetChecked(), 'reset must preview Shared')
 tabs.Characters()
 respond('OnAlt')
 assert(profile.class.DRUID.Bags == false, 'discard must preserve the saved class exclusion')
-choose('West')
+choose('West', 'East')
 widgets.list.rows.Bags.reset:OnClick()
 assert(not widgets.list.rows.Bags.check:GetChecked(), 'reset must use the offline alt’s class, including false')
 toggle('Meter')
 click('Save Changes')
 assert(profile.character.alt.Meter and profile.character.alt.Bags == nil and not profile.character.hero,
     'personal edits must be isolated by GUID even for identical names')
-choose('Other')
+tabs.Classes()
+choose('Mage')
+tabs.Characters()
+choose('Other', 'West')
 widgets.list.rows.Meter.reset:OnClick()
 click('Save Changes')
 assert(not profile.character.other and assignments.other.name == 'Raid', 'remove unassigned choices without reassigning')
-choose('unknown')
-assert(not widgets.list.rows.Map.check:GetChecked(), 'legacy GUID choices must remain visible')
+assert(profile.character.unknown.Map == false and assignments.legacy.name == 'Daily', 'unresolved choices must be preserved')
 choose('Rename')
 respond('OnAccept', ' Renamed ')
 assert(db.profiles.Renamed == profile and not db.profiles.Daily and assignments.hero.name == 'Renamed'

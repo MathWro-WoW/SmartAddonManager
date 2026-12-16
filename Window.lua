@@ -2,6 +2,7 @@ local addonName, ns = ...
 local title = "Smart Addon Manager"
 local shell, frame, manager, loginChanges, skin, db, catalog, character, class
 local edits, installed = {}, {}
+local previewName, previewVariant
 local changeRowHeight, footerHeight = 20, 72
 local confirmDialog = "SMARTADDONMANAGER_CONFIRM"
 local function appliedProfile()
@@ -95,10 +96,7 @@ local function skinWindow()
     skin.Shell(shell, { bottomBar = footerHeight })
     skin.Inset(shell.Inset)
     skin.CloseButton(shell.CloseButton)
-    skin.Dropdown(frame.profile)
     skin.EditBox(frame.search)
-    skin.Checkbox(frame.showChanges)
-    skin.Font(frame.showChanges.Text)
     skin.ScrollBar(frame.scrollBar)
     for _, widget in ipairs(frame.buttons) do skin.Button(widget) end
     skin.Font(shell.TitleText)
@@ -267,14 +265,15 @@ end
 
 refresh = function(keepScroll)
     local assigned = appliedProfile()
-    local profile = assigned and db.profiles[assigned.name]
+    local target = previewName or (assigned and assigned.name)
+    local profile = db.profiles[target]
     local classKey, characterKey, saved
     local className = UnitClass("player")
     local status = "No active profile"
-    if assigned then
-        classKey, characterKey = ns.VariantLayers(assigned.variant, class, character)
+    if profile then
+        classKey, characterKey = ns.VariantLayers(previewVariant or assigned.variant, class, character)
         saved = ns.Resolve(profile, classKey, characterKey)
-        status = "Using " .. assigned.name .. "  ·  Shared" .. (classKey and " + " .. className or "")
+        status = (previewName and "Preview: " or "Using ") .. target .. "  ·  Shared" .. (classKey and " + " .. className or "")
             .. (characterKey and " + Personal" or "")
     end
     local entries, count, differences, localCount = {}, 0, 0, 0
@@ -287,7 +286,7 @@ refresh = function(keepScroll)
         if enabled then count = count + 1 end
         local different = saved and (saved[name] == true) ~= info.enabled
         if saved and (saved[name] == true) ~= enabled then canRestore = true end
-        local deliberate = different and assigned.localChanges and assigned.localChanges[name] == info.enabled
+        local deliberate = different and not previewName and assigned.localChanges and assigned.localChanges[name] == info.enabled
         if different then differences = differences + 1 end
         if deliberate then localCount = localCount + 1 end
         if query == "" or item.sortKey:find(query, 1, true) or item.searchName:find(query, 1, true) then
@@ -311,12 +310,18 @@ refresh = function(keepScroll)
     local first = not next(db.profiles)
     local intro = first and not db.dismissedIntro
     frame.dismiss:SetShown(intro)
-    frame.restore:SetShown(assigned ~= nil)
+    frame.restore:SetShown(profile ~= nil)
+    frame.settings:SetShown(profile ~= nil)
     frame.restore:SetEnabled(canRestore)
     frame.profile:SetShown(not first)
     frame.manage:SetShown(not first)
     frame.create:SetShown(first)
-    if intro then
+    if previewName then
+        local missing = 0
+        for name in pairs(saved) do if not catalog[name] then missing = missing + 1 end end
+        local current = assigned and ("Still using " .. assigned.name) or "No active profile"
+        frame.help:SetText(current .. " until activation." .. (missing > 0 and (" Not installed: " .. missing) or ""))
+    elseif intro then
         frame.help:SetText("Share an addon list across alts, then customise it by class or character.")
     elseif not assigned then
         frame.help:SetText(first and "Profiles are optional." or "Choose a saved profile or manage this character independently.")
@@ -335,18 +340,27 @@ refresh = function(keepScroll)
     local plan = ns.PlanChanges(catalog, edits)
     local pending = #plan.enable + #plan.disable > 0
     local combat = InCombatLockdown()
-    frame.apply:SetEnabled(pending and not combat)
-    frame.save:SetShown(not first)
+    frame.apply:SetText(previewName and (pending and "Activate & Reload" or "Activate Profile") or "Apply & Reload")
+    frame.apply:SetEnabled((pending and not combat) or (not pending and previewName ~= nil))
+    frame.save:SetShown(not first and not previewName)
     frame.save:SetEnabled(pending or differences > 0)
-    frame.discard:SetShown(pending)
+    frame.discard:SetShown(pending or previewName ~= nil)
+    frame.showChanges:SetText(db.hideChanges and "Show Changes" or "Hide Changes")
     if frame.appearance then frame.appearance:SetEnabled(not combat) end
-    frame.summary:SetText(pending and ("Enable %d, disable %d. This character only. %s"):format(
-        #plan.enable, #plan.disable, combat and "Unavailable in combat." or "Saved profiles won't change.") or "")
+    local summary = previewName and ("Activate " .. previewName .. ". ") or ""
+    if pending then
+        summary = summary .. ("Enable %d, disable %d. %s"):format(#plan.enable, #plan.disable,
+            combat and "Unavailable in combat." or "This character only.")
+    elseif previewName then
+        summary = summary .. "No reload needed."
+    end
+    if previewName and canRestore then summary = summary .. " Custom choices stay local." end
+    frame.summary:SetText(summary)
     refreshChanges(plan)
 end
 
 function ns.RefreshMain(clearEdits)
-    if clearEdits then edits = {} end
+    if clearEdits then edits, previewName, previewVariant = {}, nil, nil end
     if manager then manager:Hide() end
     frame:Show()
     readInstalled()
@@ -362,8 +376,8 @@ end
 
 function ns.StageRestore()
     local assigned = appliedProfile()
-    if not assigned then return end
-    local saved = ns.Resolve(db.profiles[assigned.name], ns.VariantLayers(assigned.variant, class, character))
+    local target = previewName or assigned.name
+    local saved = ns.Resolve(db.profiles[target], ns.VariantLayers(previewVariant or assigned.variant, class, character))
     edits = {}
     for name, info in pairs(catalog) do
         local enabled = saved[name] == true
@@ -372,14 +386,55 @@ function ns.StageRestore()
     refresh(true)
 end
 
-local function applyLocal()
-    if InCombatLockdown() then return end
-    local plan = ns.PlanChanges(ns.ReadCatalog(character), edits)
-    if #plan.enable + #plan.disable == 0 then ns.RefreshMain(true); return end
-    local ok, message = ns.ApplyLocal(db, character, plan)
-    if ok then ReloadUI(); return end
-    ns.RefreshMain(false)
-    frame.summary:SetText(message)
+local function applySelection()
+    local live = ns.ReadCatalog(character)
+    local plan = ns.PlanChanges(live, edits)
+    local reload = #plan.enable + #plan.disable > 0
+    if reload then
+        if InCombatLockdown() then return end
+        local ok, message
+        if previewName then
+            ok, message = ns.Apply(plan, character)
+        else
+            ok, message = ns.ApplyLocal(db, character, plan)
+        end
+        if not ok then
+            ns.RefreshMain(false)
+            frame.summary:SetText(message)
+            return
+        end
+    end
+    if previewName then
+        ns.TrackProfile(db, character, previewName, live, previewVariant)
+        local tracked = db.appliedProfiles[character]
+        for name, info in pairs(live) do
+            local value = edits[name]
+            if value == nil then value = info.enabled end
+            if value ~= tracked.expected[name] then
+                tracked.localChanges = tracked.localChanges or {}
+                tracked.localChanges[name] = value
+            end
+        end
+    end
+    if reload then ReloadUI() else ns.RefreshMain(true) end
+end
+
+local function stageProfile(name, variant)
+    local assigned = appliedProfile()
+    if assigned and assigned.name == name and (assigned.variant or "character") == variant then
+        previewName, previewVariant = nil, nil
+    else
+        previewName, previewVariant = name, variant
+    end
+    ns.StageRestore()
+end
+
+local function settingsMenu(_, menu)
+    for _, variant in ipairs({ "base", "class", "character" }) do
+        menu:CreateButton(ns.VariantLabel(variant), function()
+            stageProfile(previewName or appliedProfile().name, variant)
+        end)
+    end
 end
 
 local function bulk(value)
@@ -394,7 +449,7 @@ end
 
 local function manage()
     local function open()
-        edits = {}
+        edits, previewName, previewVariant = {}, nil, nil
         local assigned = appliedProfile()
         if not manager then
             manager = ns.CreateManager(shell, function() ns.RefreshMain(false) end)
@@ -403,7 +458,7 @@ local function manage()
         frame:Hide()
         manager:Open(assigned and assigned.name)
     end
-    if next(edits) then confirm("Discard pending addon changes and manage profiles?", open) else open() end
+    if previewName or next(edits) then confirm("Discard pending changes and manage profiles?", open) else open() end
 end
 
 local function profileMenu(_, menu)
@@ -415,10 +470,14 @@ local function profileMenu(_, menu)
     for _, name in ipairs(names) do
         local active = assigned and assigned.name == name
         menu:CreateButton(name .. (active and " (active)" or ""), function()
-            ns.ShowSwitch(name, active and assigned.variant or "character", edits)
+            stageProfile(name, active and assigned.variant or "character")
         end)
     end
     menu:CreateDivider()
+    if previewName then
+        menu:CreateButton("Cancel Preview", function() ns.RefreshMain(true) end)
+        return
+    end
     menu:CreateButton("Create Profile…", ns.OpenCreate)
     if assigned then
         menu:CreateButton("Stop Using Profile", function()
@@ -463,23 +522,19 @@ local function createWindow()
     end
     frame.activeProfileLabel = label("GameFontNormal", -42, -322)
     frame.help = label("GameFontHighlightSmall", -68, -322)
-    frame.profile = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
-    frame.profile:SetPoint("TOPRIGHT",-170,-39)
-    frame.profile:SetWidth(143)
-    frame.profile:SetDefaultText("Switch Profile")
-    frame.profile:SetupMenu(profileMenu)
+    frame.profile = action("Switch Profile",142,"TOPRIGHT",-170,-40,function(self)
+        MenuUtil.CreateContextMenu(self, profileMenu)
+    end)
+    frame.settings = action("Settings to Include",142,"TOPRIGHT",-170,-70,function(self)
+        MenuUtil.CreateContextMenu(self, settingsMenu)
+    end)
     frame.manage = action("Manage Profiles", 142, "TOPRIGHT",-22,-40,manage)
     frame.create = action("Create Profile…", 142, "TOPRIGHT",-22,-40,ns.OpenCreate)
     frame.dismiss = action("Not Now", 96, "TOPRIGHT",-170,-40,function() db.dismissedIntro = true; refresh(true) end)
-    frame.restore = action("Restore", 108, "TOPRIGHT",-22,-68,ns.StageRestore)
+    frame.restore = action("Restore",142,"TOPRIGHT",-22,-70,ns.StageRestore)
     frame.heading = label("GameFontNormal",-108,-480)
-    frame.showChanges = CreateFrame("CheckButton", nil, frame, "CheckboxWithLabelTemplate")
-    frame.showChanges:SetPoint("TOPRIGHT",-330,-102)
-    frame.showChanges.Text:SetText("Show changes")
-    frame.showChanges:SetHitRectInsets(0,-90,0,0)
-    frame.showChanges:SetChecked(not db.hideChanges)
-    frame.showChanges:SetScript("OnClick", function(self)
-        db.hideChanges = not self:GetChecked() or nil
+    frame.showChanges = action("Show Changes",122,"TOPRIGHT",-230,-102,function()
+        db.hideChanges = not db.hideChanges or nil
         refresh(true)
     end)
     if EllesmereUI and EllesmereUI.NavigateToElementSettings and C_AddOns.IsAddOnLoaded("EllesmereUIBlizzardSkin") then
@@ -510,7 +565,7 @@ local function createWindow()
     action("Enable All",96,"BOTTOMLEFT",124,16,function() bulk(true) end)
     frame.discard = action("Discard",85,"BOTTOMLEFT",226,16,function() ns.RefreshMain(true) end)
     frame.save = action("Save to Profile…",150,"BOTTOMRIGHT",-190,16,function() ns.ShowSave(edits) end)
-    frame.apply = action("Apply & Reload",160,"BOTTOMRIGHT",-22,16,applyLocal)
+    frame.apply = action("Apply & Reload",160,"BOTTOMRIGHT",-22,16,applySelection)
     shell:RegisterEvent("PLAYER_REGEN_DISABLED")
     shell:RegisterEvent("PLAYER_REGEN_ENABLED")
     shell:RegisterEvent("DISPLAY_SIZE_CHANGED")

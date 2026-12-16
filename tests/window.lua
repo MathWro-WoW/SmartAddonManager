@@ -96,7 +96,8 @@ assert(not flags.Bags and reloads == 2, 'bulk must include hidden rows')
 SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
 local choices = { SetScrollMode=noop, CreateDivider=noop }
 function choices:CreateButton(label, callback) self[label]=callback end
-widgets.dropdown.generate(nil,choices)
+MenuUtil = { CreateContextMenu = function(owner, generate) generate(owner, choices) end }
+click('Switch Profile')
 choices['Stop Using Profile']()
 confirm = assert(dialogs[1]); confirm.definition.OnAccept(nil,confirm.data)
 assert(not SmartAddonManagerDB.appliedProfiles.hero and not flags.Bags and not flags.Meter and reloads == 2)
@@ -133,6 +134,40 @@ click('Apply & Reload')
 assert(flags.Meter and flags.Bags and not flags.Map and reloads == 4)
 assert(SmartAddonManagerDB.appliedProfiles.hero.name == 'Daily' and profile.base.Bags and not profile.base.Map)
 print('Restore checks passed: filtered changes, combat, discard, restaging and apply')
+SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
+local db = SmartAddonManagerDB
+db.profiles.Raid = { base = { Bags=true, Meter=true, Missing=true }, class={ MAGE={ Meter=false } }, character={ hero={ Map=true } } }
+click('Switch Profile')
+choices.Raid()
+click('Hide Changes')
+assert(db.hideChanges)
+click('Show Changes')
+assert(not db.hideChanges)
+assert(widgets.list.rows.Map.check.checked and not widgets.list.rows.Meter.check.checked)
+assert(flags.Meter and not flags.Map and db.appliedProfiles.hero.name == 'Daily')
+click('Discard')
+assert(not widgets.list.rows.Map.check.checked and widgets.list.rows.Meter.check.checked)
+click('Switch Profile')
+choices.Raid()
+click('Settings to Include')
+choices.Shared()
+click('Activate Profile')
+assert(db.appliedProfiles.hero.variant == 'base' and db.appliedProfiles.hero.name == 'Raid' and reloads == 4)
+click('Settings to Include')
+choices['Shared + Class + Personal']()
+combat = true
+widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_DISABLED')
+assert(not buttons['Activate & Reload'].enabled)
+combat = false
+widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_ENABLED')
+local enable = C_AddOns.EnableAddOn
+C_AddOns.EnableAddOn = noop
+click('Activate & Reload')
+assert(db.appliedProfiles.hero.variant == 'base' and not flags.Meter and reloads == 4)
+C_AddOns.EnableAddOn = enable
+click('Activate & Reload')
+assert(flags.Map and db.appliedProfiles.hero.variant == 'character' and reloads == 5)
+print('Inline switching passed: preview, discard, missing, settings, combat, partial failure and retry')
 
 -- Recreate the window with the optional skin registered before the first open.
 local theme = {

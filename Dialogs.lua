@@ -95,45 +95,6 @@ local function previewSave()
     return r.rows
 end
 
-local function previewSwitch()
-    local r = request
-    local class, guid = ns.VariantLayers(r.scope, r.class, r.guid)
-    local resolved = ns.Resolve(r.db.profiles[r.name], class, guid)
-    local plan = ns.PlanResolved(resolved, r.catalog)
-    r.plan = plan
-    local restore = active() and r.scope == defaultScope()
-    local changed = #plan.enable + #plan.disable > 0
-    local rows, pending, localCount = {}, 0, 0
-    local function add(names, result)
-        for _, name in ipairs(names) do
-            local origin = r.catalog[name] and source(name)
-            if origin == "Local" or origin == "Different" then localCount = localCount + 1 end
-            rows[#rows + 1] = { name = name, origin = origin, result = result }
-        end
-    end
-    add(plan.disable, "Disable")
-    add(plan.enable, "Enable")
-    for name, edit in pairs(r.edits) do
-        if (resolved[name] == true) ~= edit then
-            pending = pending + 1
-            if r.catalog[name] and r.catalog[name].enabled ~= edit then
-                rows[#rows + 1] = { name = name, origin = "Discard edit", result = edit and "Stays off" or "Stays on" }
-            end
-        end
-    end
-    add(plan.missing, "Not installed")
-    dialog.summary:SetText(("For %s only: enable %d, disable %d."):format(UnitName("player"), #plan.enable, #plan.disable))
-    if pending + localCount > 0 then
-        dialog.note:SetText(("This replaces %d pending edits and %d existing differences on this character."):format(pending, localCount))
-    elseif #plan.missing > 0 then
-        dialog.note:SetText("Unavailable addons are skipped. Their saved choices are kept.")
-    else
-        dialog.note:SetText(changed and "Your saved settings won't change." or "Your addons already match. No reload needed.")
-    end
-    dialog.action:SetText(changed and (restore and "Restore & Reload" or "Activate & Reload") or "Activate Profile")
-    return rows
-end
-
 local function previewCreate()
     local r = request
     local enabled, rows = 0, {}
@@ -176,7 +137,6 @@ end
 local function preview(keepScroll)
     local rows
     if request.kind == "save" then rows = previewSave()
-    elseif request.kind == "switch" then rows = previewSwitch()
     else rows = previewCreate() end
     for _, row in ipairs(rows) do
         row.info = request.catalog[row.name]
@@ -303,12 +263,11 @@ local function profileMenu(_, menu)
 end
 
 local function scopeMenu(_, menu)
-    local saving = request.kind == "save"
     local function selected(scope) return request.scope == scope end
     local function pick(scope) request.scope = scope; preview() end
-    menu:CreateRadio(saving and "Shared" or "Shared only", selected, pick, "base")
-    menu:CreateRadio(saving and ("Class: " .. request.className) or ns.VariantLabel("class"), selected, pick, "class")
-    menu:CreateRadio(saving and ("Personal: " .. UnitName("player")) or ns.VariantLabel("character"), selected, pick, "character")
+    menu:CreateRadio("Shared", selected, pick, "base")
+    menu:CreateRadio("Class: " .. request.className, selected, pick, "class")
+    menu:CreateRadio("Personal: " .. UnitName("player"), selected, pick, "character")
 end
 
 local function createDialog()
@@ -410,7 +369,8 @@ local function skinDialog(f, skin)
     end
 end
 
-local function show(kind, edits, name, scope)
+local function show(kind, edits)
+    local name
     local db = SmartAddonManagerDB
     local guid = UnitGUID("player")
     local tracked = db.appliedProfiles and db.appliedProfiles[guid]
@@ -427,14 +387,14 @@ local function show(kind, edits, name, scope)
     end
     r.name, r.profile = name, db.profiles[name]
     request = r
-    r.scope = scope or defaultScope()
+    r.scope = defaultScope()
     if kind == "save" then prepareSave() end
     if not dialog then dialog = createDialog() end
     local f, creating = dialog, kind == "create"
     if ns.skin and not f.skinned then skinDialog(f, ns.skin) end
-    f.TitleText:SetText(creating and "Create Profile" or kind == "save" and "Save Changes to Profile" or "Choose Profile")
+    f.TitleText:SetText(creating and "Create Profile" or "Save Changes to Profile")
     f.heading:SetText(creating and "Profile name" or "Profile")
-    f.destination:SetText(kind == "save" and "Save checked choices for" or "Settings to include")
+    f.destination:SetText("Save checked choices for")
     f.destination:SetShown(not creating)
     f.profile:SetShown(not creating)
     f.scope:SetShown(not creating)
@@ -455,6 +415,5 @@ local function show(kind, edits, name, scope)
     end
 end
 
-function ns.ShowSwitch(name, variant, edits) show("switch", edits, name, variant) end
 function ns.ShowCreate(edits) show("create", edits) end
 function ns.ShowSave(edits) show("save", edits) end

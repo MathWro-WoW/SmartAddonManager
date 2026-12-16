@@ -15,8 +15,8 @@ Uncheck the addon and choose **Apply & Reload**. This changes only the character
 ## Share a setup
 
 1. Choose **Create Profile…** and name your current selection, including pending changes. Choose whether to use it on this character.
-2. On another character, choose **Switch Profile** and pick the same profile. Preview changes before activating. If everything already matches, no reload is needed.
-3. Choose how much to include. **Shared** is the starting list. **Class** adds exceptions for your class. **Personal** adds exceptions for this character, which take priority over both.
+2. On another character, choose **Switch Profile** and pick the same profile. The checkboxes preview that profile in place, replacing pending selections. Choose **Discard** to cancel or **Activate** to switch. If everything already matches, no reload is needed.
+3. Use **Settings to Include** to change the preview. **Shared** is the starting list. **Class** adds exceptions for your class. **Personal** adds exceptions for this character, which take priority over both.
 
 Profiles are shared across your characters on the same client. Each character chooses its own profile. **Switch Profile → Stop Using Profile** keeps the enabled addons but stops following the profile.
 
@@ -25,6 +25,8 @@ Profiles are shared across your characters on the same client. Each character ch
 Use **Save to Profile…** to choose which changes to save and who should use them. Saving alone doesn't change enabled addons. More specific settings can still take priority. Other characters can review relevant updates when they log in.
 
 Use **Manage Profiles** to see who uses a profile, edit shared settings, customise another class or character, or reset exceptions to the inherited choice. Returning characters become identifiable as they log in. Replacing the shared list keeps class and personal exceptions and saved choices for unavailable addons. Deleting a profile disconnects its characters without toggling addons.
+
+**Characters** shows your own class by default. Choose another class under **Classes**, then return to **Characters** to see its alts. Characters without recorded names appear after you log in on them.
 
 ## At login
 

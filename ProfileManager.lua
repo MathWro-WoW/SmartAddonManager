@@ -54,6 +54,7 @@ function ns.CreateManager(parent, back)
 
     local db, assignments, characters, player, catalog, skin
     local name, profile, usage, scope, key, targets, rows
+    local selectedClass, selectedClassName
     local edits = {}
     local heading = label(editor, "GameFontNormalLarge")
     heading:SetPoint("TOPLEFT", 0, -2)
@@ -228,12 +229,11 @@ function ns.CreateManager(parent, back)
     end
 
     local function characterTargets()
-        local choices, seen = {}, {}
-        local function add(guid)
-            if seen[guid] then return end
-            seen[guid] = true
-            local info, tracked = characters[guid], assignments[guid]
-            local title = info and (info.name .. "-" .. info.realm .. " (" .. info.className .. ")") or guid
+        local choices = {}
+        local function add(guid, info)
+            local tracked = assignments[guid]
+            local title = info.name
+            if info.realm and info.realm ~= "" then title = title .. "-" .. info.realm end
             local assigned = tracked and tracked.name == name
             local personal = profile.character[guid] and next(profile.character[guid]) ~= nil
             local detail = assigned and ns.VariantLabel(tracked.variant) or "Not assigned here"
@@ -243,9 +243,9 @@ function ns.CreateManager(parent, back)
             end
             choices[#choices + 1] = { key = guid, name = title, detail = detail, group = assigned and 1 or personal and 2 or 3 }
         end
-        for guid in pairs(characters) do add(guid) end
-        for guid, tracked in pairs(assignments) do if tracked.name == name then add(guid) end end
-        for guid in pairs(profile.character) do add(guid) end
+        for guid, info in pairs(characters) do
+            if info.class == selectedClass then add(guid, info) end
+        end
         table.sort(choices, function(a, b)
             if a.group ~= b.group then return a.group < b.group end
             return byName(a, b)
@@ -256,6 +256,7 @@ function ns.CreateManager(parent, back)
     local function showTarget(layer, target, message, keepScroll)
         scope, key = layer, target
         tabs:SetTabVisuallySelected(tabIDs[layer])
+        shared:SetText("Defaults for everyone using this profile")
         shared:SetShown(layer == "base")
         picker:SetShown(layer ~= "base")
         local count = 0
@@ -269,12 +270,22 @@ function ns.CreateManager(parent, back)
             for _, choice in ipairs(targets) do
                 if choice.key == target then selected = choice; break end
             end
+            if not selected then
+                picker:Hide()
+                shared:SetText(selectedClassName .. " characters")
+                shared:Show()
+                help:SetText("No known characters. Log in on this class or choose another under Classes.")
+                rows = {}
+                filter()
+                footer()
+                return
+            end
             key = selected.key
             if layer == "class" then
+                selectedClass, selectedClassName = key, selected.name
                 help:SetText("Known users: " .. selected.detail .. ". Personal choices take priority.")
             else
-                local note = not characters[key] and " · Class unknown; showing Shared as fallback" or ""
-                help:SetText(selected.detail .. note)
+                help:SetText(selectedClassName .. " · " .. selected.detail .. " · Change class under Classes")
             end
             picker:GenerateMenu()
         end
@@ -307,7 +318,7 @@ function ns.CreateManager(parent, back)
     function frame:RequestClose() guard(back) end
     tabs:SetTabSelectedCallback(function(id)
         local layer = id == tabIDs.base and "base" or id == tabIDs.class and "class" or "character"
-        guard(function() showTarget(layer, layer == "class" and characters[player].class or nil) end)
+        guard(function() showTarget(layer, layer == "class" and selectedClass or nil) end)
         return true -- Select only after the previous draft is resolved.
     end)
     picker:SetupMenu(function(_, menu)
@@ -318,7 +329,8 @@ function ns.CreateManager(parent, back)
             if value ~= key then guard(function() showTarget(scope, value) end) end
         end
         for _, choice in ipairs(targets) do
-            menu:CreateRadio(choice.name .. " · " .. choice.detail, selected, pick, choice.key)
+            local text = scope == "class" and (choice.name .. " · " .. choice.detail) or choice.name
+            menu:CreateRadio(text, selected, pick, choice.key)
         end
     end)
 
@@ -397,6 +409,7 @@ function ns.CreateManager(parent, back)
             db = SmartAddonManagerDB
             player = UnitGUID("player")
             assignments, characters = db.appliedProfiles or {}, db.characters
+            selectedClassName, selectedClass = UnitClass("player")
             catalog = ns.ReadCatalog(player)
             loadProfiles(selected)
             self:Show()

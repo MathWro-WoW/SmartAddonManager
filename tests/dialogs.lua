@@ -100,38 +100,11 @@ assert(raid.base.Bags and not flags.Bags and not cleared and db.appliedProfiles.
 raid.base.Bags, raid.base.Missing = nil, true
 raid.class.MAGE = { Meter = false }
 raid.character.hero = { Bags = true }
-ns.ShowSwitch("Raid", nil, { Map = false })
-local rows = dialog.list.rows
-assert(rows.Missing and rows.Bags and rows.Meter and rows.Map.result.text == "Stays on",
-    "switching must warn that the pending Map disable will be discarded, not applied")
-assert(db.appliedProfiles.hero == tracked and not flags.Bags and flags.Meter)
-ns.CloseDialogs()
-assert(db.appliedProfiles.hero == tracked and reloads == 1)
-ns.ShowSwitch("Raid", nil, {})
-dialog.scope:pick("base")
-assert(not dialog.list.rows.Bags and not dialog.list.rows.Meter)
-local prior = writes
-dialog.action:click()
+-- Switching is exercised through the installed list in tests/window.lua.
+flags.Bags, flags.Meter = true, false
+ns.TrackProfile(db, "hero", "Raid", ns.ReadCatalog("hero"), "character")
 tracked = db.appliedProfiles.hero
-assert(tracked.variant == "base" and tracked.name == "Raid" and writes == prior and reloads == 1,
-    "missing addons alone must not trigger a write or reload")
-ns.ShowSwitch("Raid", nil, {})
-assert(not dialog.list.rows.Bags and not dialog.list.rows.Meter, "restore defaults to the assigned settings")
-dialog.scope:pick("character")
-combat = true
-dialog:OnEvent("PLAYER_REGEN_DISABLED")
-assert(not dialog.action.enabled)
-dialog.action:OnClick()
-assert(writes == prior and db.appliedProfiles.hero == tracked)
-combat, refused = false, "Bags"
-dialog:OnEvent("PLAYER_REGEN_ENABLED")
-dialog.action:click()
-assert(db.appliedProfiles.hero == tracked and reloads == 1 and not flags.Meter)
-assert(dialog.list.rows.Bags and not dialog.list.rows.Meter, "refresh partial writes before retry")
-refused = nil
-dialog.action:click()
-tracked = db.appliedProfiles.hero
-assert(tracked.variant == "character" and flags.Bags and reloads == 2)
+local rows
 
 flags.Map = false
 tracked.localChanges = { Map = false }
@@ -158,7 +131,7 @@ assert(not dialog.action.enabled, "the class setting already keeps Meter off; th
 dialog.scope:pick("class")
 dialog.action:click()
 assert(raid.class.MAGE.Meter and raid.base.Meter and flags.Meter and flags.Bags and not flags.Map)
-assert(db.appliedProfiles.hero == tracked and cleared and reloads == 3, "targeted apply keeps the active assignment")
+assert(db.appliedProfiles.hero == tracked and cleared and reloads == 2, "targeted apply keeps the active assignment")
 
 -- Saving to an unused setting is allowed even in combat, but must never apply.
 tracked.variant = "base"
@@ -176,8 +149,8 @@ refused = "Bags"
 ns.ShowCreate({ Bags = false })
 dialog.input:SetText("Retry")
 dialog.action:click()
-assert(not next(SmartAddonManagerDB.profiles) and not SmartAddonManagerDB.appliedProfiles and reloads == 3)
+assert(not next(SmartAddonManagerDB.profiles) and not SmartAddonManagerDB.appliedProfiles and reloads == 2)
 refused = nil
 dialog.action:click()
-assert(SmartAddonManagerDB.appliedProfiles.hero.name == "Retry" and not flags.Bags and reloads == 4)
-print("Dialog checks passed: create, preview, restore, combat, partial writes, targeted saves and overrides")
+assert(SmartAddonManagerDB.appliedProfiles.hero.name == "Retry" and not flags.Bags and reloads == 3)
+print("Dialog checks passed: create, combat, retry, targeted saves and overrides")
