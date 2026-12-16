@@ -8,5 +8,7 @@ ignore:
   - .agents
   - AGENTS.md
   - CLAUDE.md
-  - docs/internal
+  - docs
+  - README.md
+  - screenshots
   - tests

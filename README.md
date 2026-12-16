@@ -1,50 +1,76 @@
 # Smart Addon Manager
 
-**Set up your addons once, then customise them for each alt.** Use one shared list, add PallyPower for your paladins and keep GatherMate on just your farming character. Or skip profiles entirely and simply turn addons on and off.
+**Set up your addons once. Customise them for each character.** Share one list across your alts, add PallyPower for your Paladins and keep GatherMate2 for your farming character.
 
-Open **Esc → AddOns** or type `/sam` in World of Warcraft Forever or Retail. The character-selection menu stays unchanged.
+Just want to turn something off? Open **Esc → AddOns** or type `/sam`, uncheck the addon and choose **Apply & Reload**. No profile required.
 
-## Turn off an addon temporarily
+![The addon list shows that only TellMeWhen Options will be disabled on this Mage.](screenshots/01-addon-manager.png)
 
-Uncheck the addon and choose **Apply & Reload**. This changes only the character you're playing. Even if you're using a profile, you stay assigned to it and the saved list doesn't change.
+## Try a change without saving it
 
-- Search by name and hover for a description. **Enable All** and **Disable All** include addons hidden by search.
-- **Show changes** previews what will turn on or off. **Discard** cancels pending choices.
-- **Restore** replaces pending selections with your assigned profile, including addons hidden by search. Adjust the checkboxes, **Discard** to return to live selections, or **Apply & Reload**. Temporary changes won't prompt you to undo them on reload; you can review them at your next character login.
+**Apply & Reload** changes only the character you're playing. If you're using a profile, you stay connected to it. Your saved list doesn't change. A reload won't ask you to undo the change. At your next character login, you can review it rather than having it reversed automatically.
 
-## Share a setup
+- **Show Changes** previews what will turn on or off. **Discard** cancels pending choices.
+- **Restore** replaces pending choices with your assigned profile's settings. Review or adjust the checkboxes, then apply or discard.
+- Search by name and hover for a description. **Enable All**, **Disable All** and **Restore** include addons hidden by search.
 
-1. Choose **Create Profile…** and name your current selection, including pending changes. Choose whether to use it on this character.
-2. On another character, choose **Switch Profile** and pick the same profile. The checkboxes preview that profile in place. If you've edited them, you'll be asked before those edits are replaced. Choose **Discard** to cancel or **Activate** to switch. If everything already matches, no reload is needed.
-3. To choose which settings to include, hover over a profile in **Switch Profile** and pick an option from its submenu. **Shared** is the starting list. **Class** adds exceptions for your class. **Personal** adds exceptions for this character, which take priority over both.
+## Share a setup across alts
 
-Profiles are shared across your characters on the same client. Each character chooses its own profile. **Switch Profile → Stop Using Profile** keeps the enabled addons but stops following the profile.
+1. Choose **Create Profile…**, name it **Everyday** and choose whether to use it on this character. The new profile includes your pending checkbox changes.
+2. On an alt, open **Switch Profile** and hover over **Everyday**. Choose whether to include just Shared, add your class settings, or include personal settings too.
+3. Review the checkboxes. **Discard** returns to your current setup. **Activate Profile** switches without a reload if the addons already match. Otherwise, choose **Activate & Reload**.
 
-## Make changes permanent
+The menu checkmark follows your preview. The window tells you which profile you're still using until you activate the new one. **Switch Profile → Stop Using Profile** disconnects this character without changing any addons.
 
-Use **Save to Profile…** to choose which changes to save and who should use them. Choices that simply restore your saved setup start unchecked so they won't become new exceptions. More specific settings can still take priority. Other characters can review relevant updates when they log in.
+## Choose who gets a change
 
-During a switch, **Save to Profile…** lists only your edits to the previewed profile. **Save Only** keeps the preview open without switching or changing enabled addons. **Save & Activate** switches to the saved result, discarding unchecked edits. **Activate** without saving applies your adjustments only to this character. **Discard** cancels the preview, not changes you've already saved.
+Use **Save to Profile…** to select individual changes and their destination. Choices that simply restore your saved setup start unchecked so they don't become permanent exceptions.
 
-Use **Manage Profiles** to see who uses a profile, edit shared settings, customise another class or character, or reset exceptions to the inherited choice. Returning characters become identifiable as they log in. Replacing the shared list keeps class and personal exceptions and saved choices for unavailable addons. Deleting a profile disconnects its characters without toggling addons.
+- **Save Only** updates the profile without changing enabled addons. Other characters can review relevant updates when they log in.
+- **Save & Apply** also applies the selected changes to this character where its settings allow them.
+- **While previewing a switch**, only edits you made to the preview are offered for saving. **Save Only** keeps the preview open. **Save & Activate** uses the saved result and drops unchecked edits. Activating without saving keeps adjustments on this character only. Discarding a preview doesn't undo a completed save.
 
-**Characters** shows your own class by default. Choose another class under **Classes**, then return to **Characters** to see its alts. Characters without recorded names appear after you log in on them.
+### Class settings
 
-## At login
+In **Manage Profiles → Classes**, choose a class to customise its shared list. Here, Mages get TellMeWhen. **Reset to Shared** lets the shared list decide again.
 
-New installations are reviewed in two groups: enabled first, then disabled. Reinstalling counts if you logged into this character while the addon was missing. If your profile already calls for it to be enabled, you'll get the usual restore option instead.
+![The Mage settings show two class choices alongside shared addons.](screenshots/02-class-settings.png)
 
-**Add to profile for** starts on the most specific setting you're using and remembers your choice for the remaining addons in the review. If you save to a setting marked **not included**, the addon stays on temporarily for this character. You can review it at your next login without switching settings.
+### Personal settings
 
-Disabled addons start unchecked. **Keep Disabled** dismisses unchecked entries without changing your profile or reloading. Check any you want to turn on, then choose **Enable & Reload** for a temporary change or **Add to Profile & Reload** to save them as well.
+Under **Characters**, choose an individual alt. Personal choices take priority over class settings, which take priority over Shared. To find an alt of another class, select that class under **Classes** first. Returning characters appear by name after you log in on them.
 
-Newly installed, enabled addons appear separately from profile updates and temporary changes. Each module has its own checkbox, including settings addons. Uncheck addons you want to turn off. Nothing changes until you choose an action.
+![Valizer has a personal choice for Leatrix Maps and inherits Liminal Passage from Mage settings.](screenshots/03-character-settings.png)
 
-- **Add to Profile** saves checked addons to Shared, your class or your character without reloading.
-- **Keep Enabled** leaves checked addons on for this character without changing the profile. You can review these temporary changes at your next login.
-- **Disable & Reload** turns off only unchecked addons on this character.
-- Remaining addons stay available for separate review. Close the window or press **Escape** to postpone them until your next login.
+You can edit saved choices for offline characters without changing their enabled addons. **Manage Profiles** also shows usage counts and lets you rename, duplicate or delete profiles. Deleting a profile leaves addons as they are. Replacing the shared list preserves class and personal exceptions and saved choices for missing addons.
 
-If an addon turns on or off while you're reviewing changes, check the updated list before trying again. If WoW accepts only some temporary changes, those stay temporary when you retry the rest.
+## When you install an addon
 
-Smart Addon Manager controls which addons are enabled, not their internal settings. Dependencies aren't automatically selected. Applying changes is unavailable in combat. Optional EllesmereUI skinning is supported.
+If you're using a profile, Smart Addon Manager reviews new installations separately from profile updates and temporary changes. Each module has its own checkbox. Enabled addons appear first, then disabled ones.
+
+![The new-addon prompt offers to save Decursive for Mages or keep it enabled without saving.](screenshots/04-new-addon.png)
+
+| New addons | Checked entries | Unchecked entries |
+| --- | --- | --- |
+| Already enabled | **Add to Profile** saves them. **Keep Enabled** leaves them on temporarily. | **Disable & Reload** turns them off. |
+| Currently disabled | **Enable & Reload** turns them on temporarily. **Add to Profile & Reload** also saves them. | **Keep Disabled** leaves them off without reloading. |
+
+Each action handles only its group. Close the window or press **Escape** to postpone the rest until your next login. The destination starts at the most specific setting you're using and stays selected while valid. Saving to a setting marked **not included** leaves the addon on temporarily without switching your setup.
+
+A reinstall counts as new if you logged into this character while the addon was missing. If the profile already expects it on, you'll get the usual restore option instead.
+
+## Optional EllesmereUI appearance
+
+Smart Addon Manager uses Blizzard controls by default. With EllesmereUI skinning enabled, the same controls follow your accent colour.
+
+![EllesmereUI styling on the addon list and changes preview.](screenshots/05-ellesmereui-addon-manager.png)
+
+![The Shared tab with EllesmereUI styling shows the defaults for five characters using Forever.](screenshots/06-ellesmereui-shared-profile.png)
+
+## Compatibility and limits
+
+- World of Warcraft Forever and Retail. Profiles are shared across characters on the same account and client. The character-selection AddOns menu stays unchanged.
+- Smart Addon Manager controls which addons are enabled, not their internal settings. Enable required dependencies separately.
+- You can't apply addon changes in combat. If another addon changes the selection, review the updated preview. If WoW accepts only some temporary changes, those stay temporary when you retry the rest.
+
+[What's new in 2.0](CHANGELOG.md)
