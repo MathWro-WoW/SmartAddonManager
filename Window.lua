@@ -25,8 +25,8 @@ function ns.SkinButton(theme, control, menu)
     local arrow = control:CreateTexture(nil, "OVERLAY")
     control.menuArrow = arrow
     arrow:SetTexture("Interface\\AddOns\\EllesmereUI\\media\\icons\\eui-arrow-down3.png")
-    arrow:SetSize(11, 8)
-    arrow:SetPoint("RIGHT", -10, 0)
+    arrow:SetSize(16, 14)
+    arrow:SetPoint("RIGHT", -9, 0)
     local function tint()
         arrow:SetVertexColor(theme.GetAccentColor())
     end

@@ -31,7 +31,11 @@ function CreateFrame(kind, name, parent, template)
         menus[#menus + 1] = f
         function f:GetArrowAtlas() return 'common-dropdown-classic-a-buttonDown' end
     elseif kind == 'Button' then
-        function f:SetHighlightTexture() end
+        function f:SetHighlightTexture(path)
+            self.highlight = self:CreateTexture()
+            self.highlight:SetTexture(path)
+        end
+        function f:GetHighlightTexture() return self.highlight end
         function f:LockHighlight() end
         function f:UnlockHighlight() end
     end
@@ -85,14 +89,27 @@ local accent, repaint, selectedTabs = {0.1, 0.9, 0.6}, {}, {}
 local function noop() end
 manager:Open('Daily')
 assert(not widgets.profiles.rows.Daily.selection and not buttons.More.menuArrow)
-manager:Skin({
+local theme = {
     Button=noop, Font=noop, Dropdown=noop, EditBox=noop, ScrollBar=noop, Checkbox=noop,
     GetAccentColor=function() return unpack(accent) end,
     OnLooksChanged=function(callback) repaint[#repaint+1] = callback end,
     Tab=noop, StateButtonLabel=noop,
     SetTabSelection=function(tab, selected) selectedTabs[tab.label] = selected end,
-})
+}
+manager:Skin(theme)
 assert(widgets.profiles.rows.Daily.selection.shown and not widgets.profiles.rows.Raid.selection.shown)
+manager:Hide()
+-- With EUI active at login the manager is skinned before any rows exist.
+manager = ns.CreateManager(widgets.SmartAddonManagerWindow, function() closed = true; manager:Hide() end)
+manager:Skin(theme)
+manager:Open('Daily')
+local daily, raid = widgets.profiles.rows.Daily, widgets.profiles.rows.Raid
+assert(daily.title.text == 'Daily' and daily.state.text:find('3 characters') and raid.title.text == 'Raid')
+assert(daily.pick:GetHighlightTexture().color[4] < 0.2, 'hover must not obscure the profile label')
+raid.pick:OnClick()
+assert(raid.selection.shown and not daily.selection.shown and widgets.list.rows.Map)
+daily.pick:OnClick()
+assert(daily.selection.shown and not raid.selection.shown)
 assert(buttons.More.menuArrow.color[2] == 0.9)
 accent = {0.7, 0.4, 0.1}
 for _, paint in ipairs(repaint) do paint() end
