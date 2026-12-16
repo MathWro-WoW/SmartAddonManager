@@ -1,6 +1,6 @@
 ---
 name: designing-native-addon-ui
-description: Use when designing or reviewing World of Warcraft addon windows, native Settings or Edit Mode, or when screenshots show inconsistent controls, dropdowns, tabs, row highlights, spacing, textures or third-party skinning.
+description: Use when designing or reviewing World of Warcraft addon windows, native Settings, Edit Mode or EllesmereUI (EUI) integration, or when screenshots show inconsistent controls, dropdowns, tabs, row highlights, spacing, textures or third-party skinning.
 ---
 
 # Designing native addon UI
@@ -39,6 +39,8 @@ Compare the whole task side by side: entry window, secondary editor, menus, dial
 **One owner per control family.** Reuse the project's native constructor and skin hook across all callers. Centralize height, padding, text alignment, arrow, hover, selection and disabled treatment; callers supply placement, data and behavior. For example, a recipe filter, an editor's profession picker and a destination selector in a dialog can share a dropdown without sharing their selected value. Fix the family once rather than aligning each copy by eye.
 
 ### Optional skins
+
+For EllesmereUI (EUI) support, read [EllesmereUI integration](references/ellesmere-ui.md) before choosing controls or debugging a skin. It covers registration, lazy frames, accent chevrons, tab selection and recycled rows.
 
 - Start with a working native control. Inspect the installed skin's public addon API **and** the actual widget it produces. Prefer supported primitives for tabs, selection, labels and buttons. A suite's own options panel may use different or private art. Keep optional adaptations in one place; don't copy assets, assume private paths are stable or modify shared Blizzard widgets.
 - Let the skin own the surface once. Avoid a stock arrow beneath a custom one or a locked white highlight over a selected row. If a custom accent is needed, use the theme getter and refresh callback, including on already-visible rows. Keep selection synchronized with the accepted target, including after Cancel.
