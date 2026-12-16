@@ -58,7 +58,7 @@ function methods:OverrideText(label)
     self.OnClick = function(owner) MenuUtil.CreateContextMenu(owner, self.generate) end
 end
 function methods:ForEachFrame(callback) for _, row in pairs(self.rows or {}) do callback(row) end end
-for key in ('SetPoint SetSize SetWidth SetHeight SetFrameStrata SetClampedToScreen EnableMouse SetMovable RegisterForDrag SetJustifyH SetWordWrap SetDefaultText GenerateMenu SetHitRectInsets RegisterEvent UnregisterEvent ClearFocus ClearAllPoints SetTextColor SetAllPoints SetJustifyV'):gmatch('%S+') do methods[key] = noop end
+for key in ('SetPoint SetSize SetWidth SetHeight SetFrameStrata SetClampedToScreen EnableMouse SetMovable RegisterForDrag SetJustifyH SetWordWrap SetDefaultText GenerateMenu SetHitRectInsets RegisterEvent UnregisterEvent ClearFocus ClearAllPoints SetTextColor SetAllPoints SetJustifyV SetAutoFocus SetMaxLetters'):gmatch('%S+') do methods[key] = noop end
 function CreateFrame(kind, name, parent, template)
     local f = setmetatable({kind=kind, name=name, shown=true, parent=parent}, { __index=methods })
     if name then widgets[name] = f end
@@ -144,6 +144,8 @@ assert(not SmartAddonManagerDB.appliedProfiles.hero and not flags.Bags and not f
 SmartAddonManagerDB.profiles.Daily = nil
 ns.RefreshMain(true)
 assert(buttons['Create Profile…'].shown and not buttons['Manage Profiles'].shown)
+local save = buttons['Save to Profile…']
+assert(not save.shown, 'without a profile only creation is available')
 click('Not Now')
 toggle('Map')
 click('Apply & Reload')
@@ -176,6 +178,25 @@ assert(SmartAddonManagerDB.appliedProfiles.hero.name == 'Daily' and profile.base
 print('Restore checks passed: filtered changes, combat, discard, restaging and apply')
 SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
 local db = SmartAddonManagerDB
+click('Switch Profile')
+flyouts.Daily['Shared + Class']()
+click('Activate Profile')
+click('Switch Profile')
+flyouts.Daily['Shared + Class + Personal']()
+assert(save.shown and not save.enabled and db.appliedProfiles.hero.variant == 'class',
+    'previewing personal settings must keep Save visible without changing the Mage assignment')
+toggle('Map')
+assert(save.shown and not save.enabled, 'preview edits must not be saved to the previous setup')
+click('Discard')
+toggle('Map')
+assert(save.shown and save.enabled and db.appliedProfiles.hero.variant == 'class',
+    'discard must restore saving for the active setup')
+click('Discard')
+click('Switch Profile')
+flyouts.Daily['Shared + Class + Personal']()
+click('Activate Profile')
+assert(save.shown and not save.enabled and db.appliedProfiles.hero.variant == 'character' and reloads == 4,
+    'matching personal settings need activation but no reload or save')
 db.profiles.Raid = { base = { Bags=true, Meter=true, Missing=true }, class={ MAGE={ Meter=false } }, character={ hero={ Map=true } } }
 click('Switch Profile')
 assert(flyouts.Daily.active and not flyouts.Raid.active)
@@ -210,6 +231,7 @@ click('Switch Profile')
 assert(not flyouts.Raid.checked.Shared and flyouts.Raid.checked['Shared + Class']
     and db.appliedProfiles.hero.variant == 'base', 'checkmarks follow the preview without activating it')
 flyouts.Raid['Shared + Class + Personal']()
+assert(save.shown and not save.enabled, 'a switch that requires a reload is not a set of edits to save')
 combat = true
 widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_DISABLED')
 assert(not buttons['Activate & Reload'].enabled)
@@ -258,5 +280,11 @@ toggle('Meter')
 click('Discard')
 assert(widgets.list.rows.Meter.check:GetChecked() == prior and not buttons['Apply & Reload'].enabled,
     'discard must restore the live selection in the skinned window')
+toggle('Meter')
+assert(buttons['Save to Profile…'].shown and buttons['Save to Profile…'].enabled)
+click('Save to Profile…')
+click('Save Only')
+assert(db.profiles.Raid.character.hero.Meter and db.profiles.Raid.class.MAGE.Meter == false and not flags.Meter,
+    'after activation saving should default to Personal without changing the Mage setting or live addons')
 print('Skinned window callbacks passed')
 assert(loadfile('tests/manager.lua'))(ns, widgets, buttons, dialogs, click, toggle)

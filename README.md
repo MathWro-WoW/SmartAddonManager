@@ -22,7 +22,7 @@ Profiles are shared across your characters on the same client. Each character ch
 
 ## Make changes permanent
 
-Use **Save to Profile…** to choose which changes to save and who should use them. Saving alone doesn't change enabled addons. More specific settings can still take priority. Other characters can review relevant updates when they log in.
+Use **Save to Profile…** to choose which changes to save and who should use them. If you're previewing a switch, **Activate** it or **Discard** the preview first. Saving alone doesn't change enabled addons. More specific settings can still take priority. Other characters can review relevant updates when they log in.
 
 Use **Manage Profiles** to see who uses a profile, edit shared settings, customise another class or character, or reset exceptions to the inherited choice. Returning characters become identifiable as they log in. Replacing the shared list keeps class and personal exceptions and saved choices for unavailable addons. Deleting a profile disconnects its characters without toggling addons.
 

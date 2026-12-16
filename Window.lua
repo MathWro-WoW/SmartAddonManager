@@ -378,12 +378,12 @@ refresh = function(keepScroll)
     local combat = InCombatLockdown()
     frame.apply:SetText(previewName and (pending and "Activate & Reload" or "Activate Profile") or "Apply & Reload")
     frame.apply:SetEnabled((pending and not combat) or (not pending and previewName ~= nil))
-    frame.save:SetShown(not first and not previewName)
-    frame.save:SetEnabled(pending or differences > 0)
+    frame.save:SetShown(not first)
+    frame.save:SetEnabled(not previewName and (pending or differences > 0))
     frame.discard:SetShown(pending or previewName ~= nil)
     frame.showChanges:SetText(db.hideChanges and "Show Changes" or "Hide Changes")
     if frame.appearance then frame.appearance:SetEnabled(not combat) end
-    local summary = previewName and ("Activate " .. previewName .. ". ") or ""
+    local summary = previewName and "Activate or discard the preview before saving. " or ""
     if pending then
         summary = summary .. ("Enable %d, disable %d. %s"):format(#plan.enable, #plan.disable,
             combat and "Unavailable in combat." or "This character only.")
