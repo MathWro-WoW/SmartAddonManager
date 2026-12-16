@@ -1,11 +1,13 @@
 ---
 name: designing-native-addon-ui
-description: Use when designing or reviewing World of Warcraft addon settings, section hierarchy, sliders, textures, navigation, or deciding which controls belong in native Edit Mode.
+description: Use when designing or reviewing World of Warcraft addon windows, native Settings or Edit Mode, or when screenshots show inconsistent controls, dropdowns, tabs, row highlights, spacing, textures or third-party skinning.
 ---
 
 # Designing native addon UI
 
 **Use the game's actual controls, not an imitation of their appearance. Give each setting one owner.**
+
+For questions about what players do first, what changes on a click, or how to explain a feature, use **designing-addon-flows**. This skill covers where those actions live and how they look.
 
 ## Choose the surface first
 
@@ -22,6 +24,26 @@ Read the project's architecture, existing settings implementation, and Edit Mode
 | Save/apply/clear actions tied to another game interface | That interface, with discovery guidance in main settings |
 
 For example, an icon tracker's enablement and spell selection belong in main settings; its icon size and duration-text appearance belong beside its selected Edit Mode anchor. “Show duration text” changes presentation; “only track selected buffs” changes behavior.
+
+## Make addon-owned windows feel like one interface
+
+Compare the whole task side by side: entry window, secondary editor, menus, dialogs and empty states. Identify what already works in the player's screenshot. Preserve that reference while fixing the outliers. Check the same control everywhere, not just where the screenshot caught it.
+
+| Player needs to see | Visual treatment |
+| --- | --- |
+| Where to start | Put current context and the common action in the first scan. Align controls by purpose; separate a heading from its list with space or one quiet rule. |
+| What opens a menu | Give menu triggers a consistent, legible chevron and a full click target. Reserve space for the arrow beside long labels. A selector names its current choice; an action menu keeps its verb. |
+| Where they are | Use a restrained selection fill and edge or an active tab underline. Keep hover weaker and temporary. Pair color with a check, label or shape. |
+| What will happen next | Put pending effects near the action. Keep disabled labels readable; explain the restriction where the player encounters it. |
+
+**One owner per control family.** Reuse the project's native constructor and skin hook across all callers. Centralize height, padding, text alignment, arrow, hover, selection and disabled treatment; callers supply placement, data and behavior. For example, a recipe filter, an editor's profession picker and a destination selector in a dialog can share a dropdown without sharing their selected value. Fix the family once rather than aligning each copy by eye.
+
+### Optional skins
+
+- Start with a working native control. Inspect the installed skin's public addon API **and** the actual widget it produces. Prefer supported primitives for tabs, selection, labels and buttons. A suite's own options panel may use different or private art. Keep optional adaptations in one place; don't copy assets, assume private paths are stable or modify shared Blizzard widgets.
+- Let the skin own the surface once. Avoid a stock arrow beneath a custom one or a locked white highlight over a selected row. If a custom accent is needed, use the theme getter and refresh callback, including on already-visible rows. Keep selection synchronized with the accepted target, including after Cancel.
+- Bind row text and data independently of decoration. Initialize art once per frame, refresh all state on reuse. A blank but clickable row is a clue to inspect the first failing skin call, texture removal, alpha and draw order before changing layout.
+- Test **both orders**: skin active before first lazy creation, and skin applied to existing controls. Compare skin off, first open, reopen, scroll/recycle, live accent change and disabled states. Check the smallest and longest labels at the player's scale. Handler tests don't prove an icon is visible.
 
 ## Build native settings
 
