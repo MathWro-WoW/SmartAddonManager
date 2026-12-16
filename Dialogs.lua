@@ -6,13 +6,19 @@ local function active()
 end
 
 local function defaultScope()
-    return active() and request.tracked.variant or "character"
+    return request.variant or (active() and request.tracked.variant) or "character"
 end
 
 local function source(name)
     local r = request
-    if r.edits[name] ~= nil then return "Pending" end
     local live = r.catalog[name].enabled
+    if r.variant then
+        local value = r.edits[name]
+        if value == nil then value = live end
+        if value ~= (r.saved[name] == true) then return "Pending" end
+        return
+    end
+    if r.edits[name] ~= nil then return "Pending" end
     if r.saved and (r.saved[name] == true) ~= live then
         local changes = r.tracked.localChanges
         return changes and changes[name] == live and "Local" or "Different"
@@ -44,7 +50,7 @@ local function previewSave()
     local r = request
     local class, guid = ns.VariantLayers(defaultScope(), r.class, r.guid)
     local included = r.scope == "base" or (r.scope == "class" and class) or (r.scope == "character" and guid)
-    local applicable = active() and included
+    local applicable = (r.variant or active()) and included
     local profile = r.db.profiles[r.name]
     local effective = ns.Resolve(profile, class, guid, r.scope, r.selected)
     local changes, count, skipped = {}, 0, 0
@@ -71,13 +77,22 @@ local function previewSave()
             skipped = skipped + 1
         end
     end
-    r.plan = ns.PlanChanges(r.catalog, changes)
+    r.plan = r.variant and ns.PlanResolved(effective, r.catalog) or ns.PlanChanges(r.catalog, changes)
+    r.canActivate = r.variant and included and count > 0
     local reload = #r.plan.enable + #r.plan.disable > 0
     dialog.save:SetEnabled(count > 0)
     local audience = r.scope == "base" and "everyone using this profile"
         or r.scope == "class" and ("characters using " .. r.className .. " settings")
         or (UnitName("player") .. " only")
     dialog.summary:SetText(("Save %d checked choices for %s."):format(count, audience))
+    if r.variant then
+        dialog.action:SetText("Save & Activate")
+        local note = ("Activate: enable %d, disable %d. %s"):format(#r.plan.enable, #r.plan.disable,
+            reload and "Reload required." or "No reload needed.")
+        if skipped > 0 then note = note .. " Activation discards unchecked edits." end
+        dialog.note:SetText(included and note or "Save Only: this preview doesn't include those settings.")
+        return r.rows
+    end
     if not applicable then
         dialog.note:SetText("Save Only: this character isn't using those settings. More specific settings take priority.")
     elseif reload then
@@ -131,7 +146,9 @@ local function updateAction()
         message = "You can't apply addon changes in combat."
     end
     dialog.status:SetText(message or "")
-    dialog.action:SetEnabled(not message and (r.kind ~= "save" or changes))
+    local enabled = r.kind ~= "save" or changes
+    if r.variant then enabled = r.canActivate end
+    dialog.action:SetEnabled(not message and enabled)
 end
 
 local function preview(keepScroll)
@@ -157,7 +174,7 @@ local function saveChoices(r, applied)
     local localChanges = active() and r.tracked.localChanges
     for name, value in pairs(r.selected) do ns.SetChoice(profile, r.scope, key, name, value) end
     if localChanges then
-        local class, guid = ns.VariantLayers(defaultScope(), r.class, r.guid)
+        local class, guid = ns.VariantLayers(r.tracked.variant, r.class, r.guid)
         local saved = ns.Resolve(profile, class, guid)
         for name in pairs(r.selected) do
             if applied or (saved[name] == true) == r.catalog[name].enabled then localChanges[name] = nil end
@@ -180,11 +197,15 @@ local function accept(saveOnly)
         return
     end
     local reload = not saveOnly and #r.plan.enable + #r.plan.disable > 0
-    if r.kind == "save" and (not next(r.selected) or not (saveOnly or reload)) then return end
+    if r.kind == "save" and not next(r.selected) then return end
+    if not saveOnly and r.kind == "save" then
+        if r.variant and not r.canActivate then return end
+        if not r.variant and not reload then return end
+    end
     if reload then
         if InCombatLockdown() then updateAction(); return end
         local ok, message
-        if r.kind == "save" then
+        if r.kind == "save" and not r.variant then
             ok, message = ns.ApplyLocal(r.db, r.guid, r.plan)
         else
             ok, message = ns.Apply(r.plan, r.guid)
@@ -199,6 +220,18 @@ local function accept(saveOnly)
     end
     if r.kind == "save" then
         saveChoices(r, reload)
+        if r.variant then
+            if saveOnly then
+                -- Reconcile masked choices without losing unchecked preview edits.
+                local saved = ns.Resolve(target, ns.VariantLayers(r.variant, r.class, r.guid))
+                for name in pairs(r.selected) do
+                    local value = saved[name] == true
+                    if value == r.catalog[name].enabled then r.edits[name] = nil else r.edits[name] = value end
+                end
+            else
+                ns.TrackProfile(r.db, r.guid, r.name, r.catalog, r.variant)
+            end
+        end
     else
         if r.kind == "create" then ns.Capture(r.db.profiles, r.name, r.catalog, r.edits) end
         if not saveOnly then ns.TrackProfile(r.db, r.guid, r.name, r.catalog, r.scope) end
@@ -364,20 +397,25 @@ local function skinDialog(f, skin)
     end
 end
 
-local function show(kind, edits)
-    local name
+local function show(kind, edits, name, variant)
     local db = SmartAddonManagerDB
     local guid = UnitGUID("player")
     local tracked = db.appliedProfiles and db.appliedProfiles[guid]
     local className, class = UnitClass("player")
     local r = { db = db, kind = kind, guid = guid, class = class, className = className,
-        edits = edits, catalog = ns.ReadCatalog(guid) }
+        edits = edits, catalog = ns.ReadCatalog(guid), variant = variant }
     if tracked and db.profiles[tracked.name] then
         r.tracked = tracked
-        r.saved = ns.Resolve(db.profiles[tracked.name], ns.VariantLayers(tracked.variant, class, guid))
     end
     if kind == "save" then
-        name = r.tracked and r.tracked.name or next(db.profiles)
+        if variant then
+            r.saved = ns.Resolve(db.profiles[name], ns.VariantLayers(variant, class, guid))
+        elseif r.tracked then
+            name = tracked.name
+            r.saved = ns.Resolve(db.profiles[name], ns.VariantLayers(tracked.variant, class, guid))
+        else
+            name = next(db.profiles)
+        end
         if not name then kind, r.kind = "create", "create" end
     end
     r.name, r.profile = name, db.profiles[name]
@@ -392,6 +430,7 @@ local function show(kind, edits)
     f.destination:SetText("Save checked choices for")
     f.destination:SetShown(not creating)
     f.profile:SetShown(not creating)
+    f.profile:SetEnabled(not variant)
     f.scope:SetShown(not creating)
     f.save:SetShown(kind == "save")
     f.input:SetShown(creating)
@@ -411,4 +450,4 @@ local function show(kind, edits)
 end
 
 function ns.ShowCreate(edits) show("create", edits) end
-function ns.ShowSave(edits) show("save", edits) end
+function ns.ShowSave(edits, name, variant) show("save", edits, name, variant) end

@@ -150,14 +150,26 @@ dialog.save:click()
 assert(raid.character.hero.Bags == false and flags.Bags and not cleared and tracked.variant == "base")
 combat = false
 
+-- Activate the entire saved preview, not just the edited row.
+db.profiles.Alt = { base = { Map = true }, class = {}, character = {} }
+ns.ShowSave({ Map = true, Meter = false }, "Alt", "class")
+assert(dialog.list.rows.Bags and not dialog.list.rows.Map and not dialog.list.rows.Meter)
+refused = "Map"
+dialog.action:click()
+assert(db.appliedProfiles.hero == tracked and not db.profiles.Alt.class.MAGE and reloads == 2)
+refused = nil
+dialog.action:click()
+assert(db.appliedProfiles.hero.name == "Alt" and db.appliedProfiles.hero.variant == "class")
+assert(db.profiles.Alt.class.MAGE.Bags and flags.Map and flags.Bags and not flags.Meter and reloads == 3)
+
 -- A failed first activation must leave the name available for retry.
 SmartAddonManagerDB = { profiles = {} }
 refused = "Bags"
 ns.ShowCreate({ Bags = false })
 dialog.input:SetText("Retry")
 dialog.action:click()
-assert(not next(SmartAddonManagerDB.profiles) and not SmartAddonManagerDB.appliedProfiles and reloads == 2)
+assert(not next(SmartAddonManagerDB.profiles) and not SmartAddonManagerDB.appliedProfiles and reloads == 3)
 refused = nil
 dialog.action:click()
-assert(SmartAddonManagerDB.appliedProfiles.hero.name == "Retry" and not flags.Bags and reloads == 3)
+assert(SmartAddonManagerDB.appliedProfiles.hero.name == "Retry" and not flags.Bags and reloads == 4)
 print("Dialog checks passed: create, combat, retry, targeted saves and overrides")

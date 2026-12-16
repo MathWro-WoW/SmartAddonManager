@@ -379,11 +379,11 @@ refresh = function(keepScroll)
     frame.apply:SetText(previewName and (pending and "Activate & Reload" or "Activate Profile") or "Apply & Reload")
     frame.apply:SetEnabled((pending and not combat) or (not pending and previewName ~= nil))
     frame.save:SetShown(not first)
-    frame.save:SetEnabled(not previewName and (pending or differences > 0))
+    frame.save:SetEnabled(canRestore or (not previewName and (pending or differences > 0)))
     frame.discard:SetShown(pending or previewName ~= nil)
     frame.showChanges:SetText(db.hideChanges and "Show Changes" or "Hide Changes")
     if frame.appearance then frame.appearance:SetEnabled(not combat) end
-    local summary = previewName and "Activate or discard the preview before saving. " or ""
+    local summary = previewName and ("Activate " .. previewName .. ". ") or ""
     if pending then
         summary = summary .. ("Enable %d, disable %d. %s"):format(#plan.enable, #plan.disable,
             combat and "Unavailable in combat." or "This character only.")
@@ -600,7 +600,9 @@ local function createWindow()
     action("Disable All",96,"BOTTOMLEFT",22,16,function() bulk(false) end)
     action("Enable All",96,"BOTTOMLEFT",124,16,function() bulk(true) end)
     frame.discard = action("Discard",85,"BOTTOMLEFT",226,16,function() ns.RefreshMain(true) end)
-    frame.save = action("Save to Profile…",150,"BOTTOMRIGHT",-190,16,function() ns.ShowSave(edits) end)
+    frame.save = action("Save to Profile…",150,"BOTTOMRIGHT",-190,16,function()
+        ns.ShowSave(edits, previewName, previewVariant)
+    end)
     frame.apply = action("Apply & Reload",160,"BOTTOMRIGHT",-22,16,applySelection)
     shell:RegisterEvent("PLAYER_REGEN_DISABLED")
     shell:RegisterEvent("PLAYER_REGEN_ENABLED")
