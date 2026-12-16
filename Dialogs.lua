@@ -361,9 +361,9 @@ local function skinDialog(f, skin)
     skin.EditBox(f.input)
     skin.Checkbox(f.use)
     skin.ScrollBar(f.scrollBar)
-    skin.Button(f.cancel)
-    skin.Button(f.save)
-    skin.Button(f.action)
+    ns.SkinButton(skin, f.cancel)
+    ns.SkinButton(skin, f.save)
+    ns.SkinButton(skin, f.action)
     for _, label in ipairs({ f.TitleText, f.heading, f.destination, f.summary, f.note, f.status, f.use.Text }) do
         skin.Font(label)
     end

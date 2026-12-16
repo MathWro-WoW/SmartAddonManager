@@ -98,6 +98,20 @@ function ns.CreateManager(parent, back)
         end
     end
 
+    local function tintSelection(row)
+        local r, g, b = skin.GetAccentColor()
+        row.selection:SetColorTexture(r, g, b, 0.16)
+        row.stripe:SetColorTexture(r, g, b, 1)
+    end
+
+    local function syncTabs()
+        if skin and skin.SetTabSelection then
+            for id, tab in ipairs(tabs.tabs) do
+                skin.SetTabSelection(tab, id == tabIDs[scope])
+            end
+        end
+    end
+
     local function skinRow(row)
         if not skin or row.skinned then return end
         row.skinned = true
@@ -105,7 +119,20 @@ function ns.CreateManager(parent, back)
         skin.Font(row.state)
         if row.check then
             skin.Checkbox(row.check)
-            skin.Button(row.reset)
+            ns.SkinButton(skin, row.reset)
+        else
+            row.pick:UnlockHighlight()
+            row.pick:SetHighlightTexture(nil)
+            local hover = row.pick:CreateTexture(nil, "HIGHLIGHT")
+            hover:SetAllPoints()
+            hover:SetColorTexture(1, 1, 1, 0.06)
+            row.selection = row.pick:CreateTexture(nil, "BACKGROUND")
+            row.selection:SetAllPoints()
+            row.stripe = row.pick:CreateTexture(nil, "ARTWORK")
+            row.stripe:SetPoint("TOPLEFT")
+            row.stripe:SetPoint("BOTTOMLEFT")
+            row.stripe:SetWidth(2)
+            tintSelection(row)
         end
     end
 
@@ -256,6 +283,7 @@ function ns.CreateManager(parent, back)
     local function showTarget(layer, target, message, keepScroll)
         scope, key = layer, target
         tabs:SetTabVisuallySelected(tabIDs[layer])
+        syncTabs()
         shared:SetText("Defaults for everyone using this profile")
         shared:SetShown(layer == "base")
         picker:SetShown(layer ~= "base")
@@ -343,7 +371,15 @@ function ns.CreateManager(parent, back)
         showTarget("base")
     end
     local function markSelection(row)
-        if row:GetElementData().name == name then row.pick:LockHighlight() else row.pick:UnlockHighlight() end
+        local selected = row:GetElementData().name == name
+        if row.selection then
+            row.selection:SetShown(selected)
+            row.stripe:SetShown(selected)
+        elseif selected then
+            row.pick:LockHighlight()
+        else
+            row.pick:UnlockHighlight()
+        end
     end
     local profiles, profileBar
     profiles, profileBar = scrollList(sidebar, 63, 46, function(row, item)
@@ -383,25 +419,10 @@ function ns.CreateManager(parent, back)
         MenuUtil.CreateContextMenu(self, moreMenu)
     end)
     more:SetPoint("BOTTOMRIGHT")
-    -- A child frame keeps the strokes separate from the button artwork replaced by skins.
-    local chevron = CreateFrame("Frame", nil, more)
-    chevron:SetSize(10, 6)
-    chevron:SetPoint("RIGHT", -10, 0)
-    local function stroke(x)
-        local line = chevron:CreateLine(nil, "OVERLAY")
-        line:SetThickness(1.6)
-        line:SetStartPoint("CENTER", chevron, x, 2)
-        line:SetEndPoint("CENTER", chevron, 0, -2.5)
-        return line
-    end
-    local left, right = stroke(-4.5), stroke(4.5)
-    local function colorChevron()
-        local r, g, b = 1, 0.82, 0
-        if skin then r, g, b = skin.GetAccentColor() end
-        left:SetColorTexture(r, g, b, 1)
-        right:SetColorTexture(r, g, b, 1)
-    end
-    colorChevron()
+    local nativeArrow = more:CreateTexture(nil, "OVERLAY")
+    nativeArrow:SetAtlas(picker:GetArrowAtlas())
+    nativeArrow:SetSize(18, 18)
+    nativeArrow:SetPoint("RIGHT", -6, 0)
     local function loadProfiles(selected)
         local active = assignments[player] and assignments[player].name
         if not db.profiles[selected] then selected = active end
@@ -531,15 +552,22 @@ function ns.CreateManager(parent, back)
     end)
     function frame:Skin(theme)
         skin = theme
-        colorChevron()
-        skin.OnLooksChanged(colorChevron)
-        for _, control in ipairs({ goBack, create, more, save, discard, review }) do skin.Button(control) end
+        nativeArrow:Hide()
+        for _, control in ipairs({ goBack, create, more, save, discard, review }) do
+            ns.SkinButton(skin, control, control == more)
+        end
+        for _, tab in ipairs(tabs.tabs) do skin.Tab(tab) end
+        syncTabs()
+        skin.OnLooksChanged(function() profiles:ForEachFrame(tintSelection) end)
         for _, text in ipairs({ title, heading, summary, shared, help, status, empty }) do skin.Font(text) end
         skin.Dropdown(picker)
         skin.EditBox(search)
         skin.ScrollBar(scrollBar)
         skin.ScrollBar(profileBar)
-        profiles:ForEachFrame(skinRow)
+        profiles:ForEachFrame(function(row)
+            skinRow(row)
+            markSelection(row)
+        end)
         list:ForEachFrame(skinRow)
     end
     return frame

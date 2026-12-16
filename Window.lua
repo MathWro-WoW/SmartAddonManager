@@ -18,6 +18,22 @@ function ns.Button(parent, text, width, onClick)
     return widget
 end
 
+function ns.SkinButton(theme, control, menu)
+    theme.Button(control)
+    theme.StateButtonLabel(control)
+    if not menu or control.menuArrow then return end
+    local arrow = control:CreateTexture(nil, "OVERLAY")
+    control.menuArrow = arrow
+    arrow:SetTexture("Interface\\AddOns\\EllesmereUI\\media\\icons\\eui-arrow-down3.png")
+    arrow:SetSize(11, 8)
+    arrow:SetPoint("RIGHT", -10, 0)
+    local function tint()
+        arrow:SetVertexColor(theme.GetAccentColor())
+    end
+    tint()
+    theme.OnLooksChanged(tint)
+end
+
 local function plainTitle(label)
     return label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|r", "")
 end
@@ -98,7 +114,7 @@ local function skinWindow()
     skin.CloseButton(shell.CloseButton)
     skin.EditBox(frame.search)
     skin.ScrollBar(frame.scrollBar)
-    for _, widget in ipairs(frame.buttons) do skin.Button(widget) end
+    for _, widget in ipairs(frame.buttons) do ns.SkinButton(skin, widget, widget == frame.profile) end
     skin.Font(shell.TitleText)
     if manager then manager:Skin(skin) end
     skin.Font(frame.activeProfileLabel)

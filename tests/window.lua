@@ -41,6 +41,14 @@ function methods:GetName() return self.name end
 function methods:GetElementData() return self.entry end
 function methods:GetRight() return nil end
 function methods:CreateFontString() return CreateFrame('Font') end
+function methods:CreateTexture()
+    local t = CreateFrame('Texture')
+    function t:SetTexture(path) self.path = path end
+    t.SetAtlas = t.SetTexture
+    function t:SetVertexColor(...) self.color = {...} end
+    function t:SetColorTexture(...) self.color = {...} end
+    return t
+end
 function methods:SetupMenu(callback) self.generate = callback; widgets.dropdown = self end
 function methods:ForEachFrame(callback) for _, row in pairs(self.rows or {}) do callback(row) end end
 for key in ('SetPoint SetSize SetWidth SetHeight SetFrameStrata SetClampedToScreen EnableMouse SetMovable RegisterForDrag SetJustifyH SetWordWrap SetDefaultText GenerateMenu SetHitRectInsets RegisterEvent UnregisterEvent ClearFocus ClearAllPoints SetTextColor SetAllPoints SetJustifyV'):gmatch('%S+') do methods[key] = noop end
@@ -63,6 +71,7 @@ ScrollUtil = {InitScrollBoxListWithScrollBar=function(list, _, view)
             local row = CreateFrame('Frame'); row.entry=entry; view.init(row,entry)
             self.rows[entry.name]=row
             if row.check then widgets.list=self end
+            if row.pick then widgets.profiles=self end
         end
     end
 end}
@@ -209,10 +218,12 @@ local theme = {
     Shell=noop, Inset=noop, CloseButton=noop, Dropdown=noop, EditBox=noop, Checkbox=noop,
     Font=noop, ScrollBar=noop, Button=noop, OnLooksChanged=noop, Panel=noop,
     GetAccentColor=function() return 1,1,1 end,
+    StateButtonLabel=function(control) control.stateLabel = true end,
 }
 EllesmereUI = { RegisterSkin=function(_, callback) callback(theme) end }
 assert(loadfile('Window.lua'))('SmartAddonManager',ns)
 SlashCmdList.SMARTADDONMANAGER()
+assert(buttons['Switch Profile'].menuArrow.color[1] == 1 and buttons['Apply & Reload'].stateLabel)
 local prior = flags.Meter
 toggle('Meter')
 click('Discard')
