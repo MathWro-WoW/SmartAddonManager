@@ -455,18 +455,21 @@ end
 local function profileMenu(_, menu)
     menu:SetScrollMode(320)
     local assigned = appliedProfile()
+    local selectedName = previewName or (assigned and assigned.name)
+    local selectedVariant = previewVariant or (assigned and assigned.variant) or "character"
     local names = {}
     for name in pairs(db.profiles) do names[#names+1] = name end
     table.sort(names)
     for _, name in ipairs(names) do
-        local active = assigned ~= nil and assigned.name == name
-        local submenu = menu:CreateCheckbox(name, function() return active end, function()
-            stageProfile(name, active and assigned.variant or "character")
+        local selected = name == selectedName
+        local submenu = menu:CreateCheckbox(name, function() return selected end, function()
+            local variant = assigned and assigned.name == name and assigned.variant or "character"
+            stageProfile(name, selected and selectedVariant or variant)
             return MenuResponse.CloseAll
         end)
         for _, variant in ipairs({ "base", "class", "character" }) do
             submenu:CreateCheckbox(ns.VariantLabel(variant), function()
-                return active and (assigned.variant or "character") == variant
+                return selected and selectedVariant == variant
             end, function()
                 stageProfile(name, variant)
                 return MenuResponse.CloseAll

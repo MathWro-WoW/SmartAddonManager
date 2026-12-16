@@ -159,6 +159,8 @@ assert(flyouts.Daily.active and not flyouts.Raid.active)
 assert(flyouts.Daily.checked['Shared + Class + Personal'])
 assert(not flyouts.Raid.checked['Shared + Class + Personal'])
 choices.Raid()
+click('Switch Profile')
+assert(flyouts.Raid.active and not flyouts.Daily.active and flyouts.Raid.checked['Shared + Class + Personal'])
 click('Hide Changes')
 assert(db.hideChanges)
 click('Show Changes')
@@ -168,6 +170,7 @@ assert(flags.Meter and not flags.Map and db.appliedProfiles.hero.name == 'Daily'
 click('Discard')
 assert(not widgets.list.rows.Map.check.checked and widgets.list.rows.Meter.check.checked)
 click('Switch Profile')
+assert(flyouts.Daily.active and not flyouts.Raid.active)
 choices.Raid()
 click('Switch Profile')
 flyouts.Raid.Shared()
@@ -181,8 +184,8 @@ assert(widgets.list.rows.Meter.check.checked and not widgets.list.rows.Map.check
 raid['Shared + Class']()
 assert(not widgets.list.rows.Meter.check.checked and not widgets.list.rows.Map.check.checked)
 click('Switch Profile')
-assert(flyouts.Raid.checked.Shared and not flyouts.Raid.checked['Shared + Class'],
-    'preview must not move the active checkmark')
+assert(not flyouts.Raid.checked.Shared and flyouts.Raid.checked['Shared + Class']
+    and db.appliedProfiles.hero.variant == 'base', 'checkmarks follow the preview without activating it')
 flyouts.Raid['Shared + Class + Personal']()
 combat = true
 widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_DISABLED')
