@@ -629,6 +629,7 @@ if EllesmereUI and EllesmereUI.RegisterSkin then
         ns.skin = theme
         if frame then skinWindow() end
         if loginChanges then skinChanges(loginChanges.panel) end
+        if ns.newAddons then ns.newAddons:Skin(skin) end
     end)
 end
 

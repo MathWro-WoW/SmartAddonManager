@@ -9,8 +9,46 @@ function UnitName() return "Tester" end
 function GetRealmName() return guid == "untracked" and "Other Realm" or "Home Realm" end
 function InCombatLockdown() return inCombat end
 function ReloadUI() reloads = reloads + 1 end
-function CreateFrame()
-    local frame = { events = {} }
+local review, flushTimers
+local function noop() end
+local function newMenu()
+    local entries = { SetScrollMode = noop, SetEnabled = function(self, state) self.enabled = state end }
+    function entries:CreateButton(text, callback, data)
+        local choice = { enabled = true, SetEnabled = self.SetEnabled }
+        function choice.pick() assert(choice.enabled); callback(data) end
+        self[text] = choice
+        return choice
+    end
+    function entries:CreateRadio(text, selected, callback, data)
+        local choice = self:CreateButton(text, callback, data)
+        choice.selected = selected(data)
+        self[data] = choice
+        return choice
+    end
+    return entries
+end
+function CreateFrame(kind, name, parent, template)
+    local frame = { events = {}, enabled = true }
+    if name == "SmartAddonManagerNewAddons" then review = frame end
+    if template == "BasicFrameTemplateWithInset" then frame.TitleText = CreateFrame("Font") end
+    if kind == "DropdownButton" then frame.Text = CreateFrame("Font") end
+    function frame:SetText(text) self.text = text end
+    function frame:SetEnabled(value) self.enabled = value end
+    function frame:SetChecked(value) self.checked = value end
+    function frame:GetChecked() return self.checked end
+    function frame:GetElementData() return self.entry end
+    function frame:SetupMenu(callback) self.generate = callback end
+    function frame:GenerateMenu() self.menu = newMenu(); self:generate(self.menu) end
+    function frame:CreateTexture()
+        return { SetTexture=noop, SetPoint=noop, SetSize=noop, SetVertexColor=noop }
+    end
+    function frame:click()
+        assert(self.enabled, self.text)
+        if kind == "CheckButton" then self.checked = not self.checked end
+        self:OnClick()
+        flushTimers()
+    end
+    frame.SetSize, frame.SetFrameStrata, frame.SetJustifyH, frame.ClearAllPoints = noop, noop, noop, noop
     function frame:RegisterEvent(event) self.events[event] = true end
     function frame:UnregisterEvent(event) self.events[event] = nil end
     function frame:SetScript(script, handler) self[script] = handler end
@@ -21,7 +59,9 @@ function CreateFrame()
     frame.SetPoint, frame.SetWidth, frame.SetHeight, frame.SetClampedToScreen, frame.EnableMouse =
         function() end, function() end, function() end, function() end, function() end
     function frame:Show() self.shown = true end
-    function frame:Hide() self.shown = false end
+    function frame:Hide()
+        if self.shown then self.shown = false; if self.OnHide then self:OnHide() end end
+    end
     function frame:IsShown() return self.shown end
     frames[#frames + 1] = frame
     return frame
@@ -35,13 +75,16 @@ function CreateDataProvider(entries) return entries end
 ScrollBoxConstants = { RetainScrollPosition = true }
 ScrollUtil = { InitScrollBoxListWithScrollBar = function(list, _, view)
     function list:SetDataProvider(entries)
-        self.labels = {}
+        self.labels, self.rows = {}, {}
         for _, entry in ipairs(entries) do
             local row = CreateFrame()
+            row.entry = entry
             view.initialize(row, entry)
+            self.rows[entry.name] = row
             self.labels[#self.labels + 1] = row.label.text
         end
     end
+    function list:ForEachFrame(callback) for _, row in pairs(self.rows or {}) do callback(row) end end
 end }
 GREEN_FONT_COLOR = { GetRGB = function() return 0, 1, 0 end }
 RED_FONT_COLOR = { GetRGB = function() return 1, 0, 0 end }
@@ -54,7 +97,10 @@ local function setEnabled(addon, character, state)
 end
 C_AddOns = {
     GetNumAddOns = function() return #installed end,
-    GetAddOnInfo = function(index) return installed[index], installed[index], "Description", true, nil, "INSECURE" end,
+    GetAddOnInfo = function(index)
+        local name = installed[index]
+        return name, name:gsub("_", " "), "Description", true, nil, "INSECURE"
+    end,
     GetAddOnEnableState = function(addon, character)
         assert(character == guid)
         return enabled[addon] and 2 or 0
@@ -83,20 +129,6 @@ end
 function StaticPopup_FindVisible(id) return popup and popup.id == id and popup or nil end
 function StaticPopup_Hide(id) if popup and popup.id == id then popup = nil end end
 C_Timer = { After = function(_, callback) timers[#timers + 1] = callback end }
-local function newMenu()
-    local entries = {}
-    function entries:SetScrollMode() end
-    function entries:CreateTitle(text) self.title = text end
-    function entries:SetEnabled(state) self.enabled = state end
-    function entries:CreateButton(text, callback, data)
-        local choice = newMenu()
-        choice.enabled = true
-        function choice.pick() callback(data) end
-        self[text] = choice
-        return choice
-    end
-    return entries
-end
 MenuUtil = { CreateContextMenu = function(owner, generate)
     menu = newMenu()
     generate(owner, menu)
@@ -108,7 +140,7 @@ local function event(name, ...)
     end
 end
 
-local function flushTimers()
+flushTimers = function()
     local queued = timers
     timers = {}
     for _, run in ipairs(queued) do run() end
@@ -124,6 +156,7 @@ end
 
 local function loadAddon()
     ns, frames, timers, popup, menu = {}, {}, {}, nil, nil
+    review, UISpecialFrames = nil, {}
     for path in io.lines("SmartAddonManager.toc") do
         if path:match("%.lua$") then assert(loadfile(path))("SmartAddonManager", ns) end
     end
@@ -169,8 +202,9 @@ assert(not popup, "local edits must survive reload without a restore prompt")
 installed[#installed + 1] = "NewPins"
 enabled.NewPins = true
 login(nil, true)
-assert(popup and popup.canAdd and popup.changes == "- NewPins", "only unrelated changes should prompt on reload")
-click("OnAccept")
+assert(review.shown and review.list.rows.NewPins and not review.list.rows.Old and not popup,
+    "only unrelated changes should prompt on reload")
+review.disable:click()
 login(nil, true)
 assert(not popup and enabled.Old and not enabled.Bags, "restoring another addon must preserve local edits")
 login()
@@ -220,11 +254,10 @@ installed[#installed + 1] = "NewPins"
 enabled.NewPins = true
 personal.character.paladin.NewPins = false
 login()
-assert(popup and popup.canAdd and popup.changes == "- MapPins|- NewPins", "Baseline must not restore unused overrides")
-click("OnAlt")
-assert(menu.Shared.enabled, "an inactive exclusion must not block saving to Shared")
-menu["Class: Paladin (not included)"].pick()
-flushTimers()
+assert(review.list.rows.NewPins and not review.list.rows.MapPins, "separate new installs from known changes")
+assert(review.scope.menu.base.enabled, "an inactive exclusion must not block saving to Shared")
+review.scope.menu.class.pick()
+review.add:click()
 assert(personal.class.PALADIN.NewPins and not personal.base.NewPins and enabled.NewPins and addonWrites == 0,
     "saving to another variant may change the saved layer but must not switch variants or change live addon flags")
 assert(popup and not popup.canAdd and popup.changes == "- MapPins|- NewPins",
@@ -259,17 +292,20 @@ setup()
 login("untracked")
 assert(not popup, "another character's profile or the last browsed profile must not trigger a prompt")
 login()
-assert(popup and popup.text:find("MapPins", 1, true) and popup.text:find("Daily", 1, true) and popup.canAdd,
-    "login must prompt for the new enabled addon against the character's applied profile")
-assert(popup.changes == "- MapPins|- Old" and not popup.text:find("updated", 1, true),
-    "without a previous saved snapshot show all differences but don't claim a profile update")
+assert(review.shown and review.list.rows.MapPins.check.checked and review.summary.text:find("Daily", 1, true))
+assert(not review.list.rows.Old and not popup, "a known difference is not a new addon")
+review.later:click()
+assert(popup and popup.changes == "- Old" and not popup.text:find("updated", 1, true))
 click("OnCancel")
-assert(not popup and addonWrites == 0 and reloads == 0 and not personal.base.MapPins, "Leave for Now must not change flags or saved layers")
+assert(not popup and addonWrites == 0 and reloads == 0 and not personal.base.MapPins)
 login()
-assert(popup and popup.text:find("MapPins", 1, true), "Leave for Now must offer the addon again on the next login")
+assert(review.shown and review.list.rows.MapPins, "Not Now returns at the next login")
+review.disable:click()
+assert(not enabled.MapPins and enabled.Old and enabled.PallyPower and enabled.Gather and enabled.PaladinLib and reloads == 1,
+    "disabling new addons must not restore unrelated differences")
+login(nil, true)
+assert(popup.changes == "- Old")
 click("OnAccept")
-assert(not enabled.MapPins and not enabled.Old and enabled.PallyPower and enabled.Gather and enabled.PaladinLib and reloads == 1,
-    "restore must keep the manually selected library and other choices in the composed profile")
 login()
 assert(not popup, "restoring must not re-prompt when live flags match the saved profile")
 enabled.DisabledNew = true
@@ -277,13 +313,12 @@ login()
 assert(popup and not popup.canAdd and popup.changes == "- DisabledNew",
     "manually enabling a known addon may cause drift, but must not be offered as a new installation")
 
-for layer, choice in pairs({ base = "Shared", class = "Class: Paladin", character = "Personal: Tester" }) do
+for _, layer in ipairs({ "base", "class", "character" }) do
     setup()
     login()
-    click("OnAlt")
-    assert(menu[choice] and menu[choice].enabled, "the layer must be selectable: " .. layer)
-    menu[choice].pick()
-    flushTimers()
+    review.scope.menu[layer].pick()
+    assert(not personal.base.MapPins and not personal.class.PALADIN.MapPins and not personal.character.paladin.MapPins)
+    review.add:click()
     assert(popup and not popup.canAdd and popup.changes == "- Old", "saving must remove only the added addon from the preview")
     assert(enabled.MapPins and addonWrites == 0 and reloads == 0, "adding must keep the addon on without reloading or applying unrelated changes")
     assert((personal.base.MapPins == true) == (layer == "base")
@@ -297,18 +332,15 @@ end
 setup()
 personal.character.paladin.MapPins = false
 login()
-click("OnAlt")
-assert(not menu.Shared.enabled and not menu["Class: Paladin"].enabled and menu["Personal: Tester"].enabled,
+assert(not review.scope.menu.base.enabled and not review.scope.menu.class.enabled and review.scope.menu.character.selected,
     "a higher-layer exclusion must not offer a save that cannot keep the addon enabled")
 
 setup()
 installed[#installed + 1] = "SecondAddon"
 enabled.SecondAddon = true
 login()
-click("OnAlt")
-assert(menu.MapPins and menu.SecondAddon and menu["All new addons"], "review new addons individually or as a batch")
-menu["All new addons"].Shared.pick()
-flushTimers()
+assert(review.list.rows.MapPins.check.checked and review.list.rows.SecondAddon.check.checked)
+review.add:click()
 assert(personal.base.MapPins and personal.base.SecondAddon and not personal.base.Old
     and popup and popup.changes == "- Old" and not popup.canAdd and addonWrites == 0,
     "batch save must only add new installations and leave unrelated differences for review")
@@ -318,17 +350,15 @@ installed[#installed + 1] = "SecondAddon"
 enabled.SecondAddon = true
 personal.character.paladin.MapPins = false
 login()
-click("OnAlt")
-assert(not menu["All new addons"].Shared.enabled and menu.SecondAddon.Shared.enabled,
-    "a blocked item must prevent an ineffective batch save, not an individual save")
-menu.MapPins["Keep locally"].pick()
-flushTimers()
-assert(popup and popup.text:find("SecondAddon", 1, true) and popup.changes == "- Old|- SecondAddon"
-    and not personal.base.MapPins and personal.character.paladin.MapPins == false,
-    "keeping one new addon locally must leave all saved choices and other additions intact")
-click("OnAlt")
-menu.Shared.pick()
-flushTimers()
+assert(not review.scope.menu.base.enabled)
+review.list.rows.MapPins.check:click()
+assert(review.scope.menu.base.enabled, "an excluded unchecked addon must not block Shared")
+review.list.rows.MapPins.check:click()
+review.list.rows.SecondAddon.check:click()
+review.keep:click()
+assert(review.shown and review.list.rows.SecondAddon and not review.list.rows.MapPins
+    and not personal.base.MapPins and personal.character.paladin.MapPins == false)
+review.add:click()
 assert(enabled.MapPins and personal.base.SecondAddon and popup.changes == "- Old" and addonWrites == 0)
 click("OnAccept")
 login(nil, true)
@@ -346,11 +376,10 @@ enabled.Gather = false
 installed[#installed + 1] = "NewPins"
 enabled.NewPins = true
 login()
+assert(review.list.rows.NewPins and not popup)
+review.keep:click()
 assert(popup and popup.changes == "+ Old" and popup.text:find("updated", 1, true) and popup.canAdd,
-    "only a confirmed update should be in the update plan alongside local changes, unknown drift and new addons")
-click("OnAlt")
-menu["Keep locally"].pick()
-flushTimers()
+    "only a confirmed update should be in the update plan alongside local changes and unknown drift")
 click("OnAlt")
 menu["Local changes"].pick()
 flushTimers()
@@ -366,19 +395,21 @@ assert(not popup, "a deliberate update must not immediately reopen the other rev
 
 setup()
 login()
+review:Hide()
+flushTimers()
 click("OnCancel")
 login(nil, true)
-assert(not popup, "declining must defer both new addons and uncertain differences through a reload")
+assert(not review and not popup, "declining must defer both new addons and uncertain differences through a reload")
 installed[#installed + 1] = "Later"
 enabled.Later = true
 login(nil, true)
-assert(popup and popup.canAdd and popup.changes == "- Later", "deferral must not hide a different installation")
-click("OnCancel")
+assert(review.list.rows.Later and not review.list.rows.MapPins, "deferral must not hide another installation")
+review.later:click()
 login()
-assert(popup and popup.changes == "- Later|- MapPins|- Old", "all deferred differences return next login")
+assert(review.list.rows.Later and review.list.rows.MapPins, "all deferred installations return next login")
 ns.DismissLoginPrompt()
 login(nil, true)
-assert(not popup, "opening the manager must also dismiss the review through a deliberate reload")
+assert(not popup and not review, "opening the manager must dismiss both reviews through a deliberate reload")
 
 setup()
 enabled.MapPins, enabled.Old = false, false
@@ -399,6 +430,7 @@ assert(popup and not popup.canAdd and not popup.text:find("updated", 1, true),
     "legacy assignments without an inventory cannot prove that enabled addons are new")
 
 setup()
+enabled.MapPins = false
 login()
 inCombat = true
 event("PLAYER_REGEN_DISABLED")
@@ -410,6 +442,7 @@ event("PLAYER_REGEN_ENABLED")
 assert(popup.restore.enabled, "restore must be available again after combat")
 
 setup()
+SmartAddonManagerDB.appliedProfiles.paladin.seen.MapPins = true
 login()
 rejected = "Old"
 click("OnAccept")
@@ -422,11 +455,10 @@ assert(not enabled.Old and addonWrites == 2 and reloads == 1, "retry must only w
 
 setup()
 login()
-click("OnAlt")
 ns.TrackProfile(SmartAddonManagerDB, guid)
-menu.Shared.pick()
+review.add:click()
 assert(not personal.base.MapPins and not SmartAddonManagerDB.appliedProfiles[guid],
-    "an open menu must not write through an assignment that was removed")
+    "a stale review must not write through an assignment that was removed")
 
 setup()
 guid = "paladin"
@@ -440,4 +472,68 @@ enabled.SecondAddon = true
 login()
 assert(not popup, "returning to Current Character must stop tracking that character")
 
-print("Login popup tests passed: saved variants, returning alt, changes preview, new addons, restore, deferral, overrides, combat, and tracking")
+local function installPair()
+    setup()
+    enabled.Old, enabled.MapPins = false, false
+    for _, name in ipairs({ "TellMeWhen", "TellMeWhen_Options" }) do
+        installed[#installed+1], enabled[name] = name, true
+    end
+    login()
+end
+
+local theme = { Shell=noop, Inset=noop, CloseButton=noop, ScrollBar=noop, Font=noop, Checkbox=noop,
+    Button=noop, StateButtonLabel=noop, OnLooksChanged=noop, GetAccentColor=function() return 1,1,1 end }
+local skin
+EllesmereUI = { RegisterSkin = function(_, callback) skin = callback end }
+installPair()
+skin(theme)
+local rows = review.list.rows
+assert(rows.TellMeWhen.check.checked and rows.TellMeWhen_Options.check.checked)
+assert(rows.TellMeWhen_Options.label.text:find("TellMeWhen_Options", 1, true))
+rows.TellMeWhen_Options.check:click()
+rows.TellMeWhen.check:click()
+assert(not review.add.enabled and not review.keep.enabled and not review.disable.enabled)
+rows.TellMeWhen.check:click()
+review.add:click()
+assert(personal.base.TellMeWhen and not personal.base.TellMeWhen_Options and not review.list.rows.TellMeWhen)
+review.scope.menu.character.pick()
+review.add:click()
+assert(personal.character.paladin.TellMeWhen_Options and not personal.character.paladin.TellMeWhen
+    and enabled.TellMeWhen and enabled.TellMeWhen_Options and addonWrites == 0 and not review.shown and not popup)
+
+EllesmereUI.RegisterSkin = function(_, callback) callback(theme) end
+installPair()
+inCombat = true
+event("PLAYER_REGEN_DISABLED")
+assert(not review.disable.enabled and review.keep.enabled and review.add.enabled)
+review.disable:OnClick()
+assert(addonWrites == 0)
+inCombat = false
+event("PLAYER_REGEN_ENABLED")
+review.list.rows.TellMeWhen.check:click()
+review.disable:click()
+assert(enabled.TellMeWhen and not enabled.TellMeWhen_Options and addonWrites == 1 and reloads == 1)
+login(nil, true)
+assert(review.list.rows.TellMeWhen and not review.list.rows.TellMeWhen_Options)
+EllesmereUI = nil
+
+installPair()
+rejected = "TellMeWhen_Options"
+review.disable:click()
+assert(not enabled.TellMeWhen and enabled.TellMeWhen_Options and not review.list.rows.TellMeWhen
+    and review.list.rows.TellMeWhen_Options and reloads == 0)
+rejected = nil
+review.disable:click()
+assert(not enabled.TellMeWhen_Options and addonWrites == 2 and reloads == 1)
+setup()
+for i = 1, 25 do
+    local name = ("Module%02d"):format(i)
+    installed[#installed+1], enabled[name] = name, true
+end
+login()
+review.list.rows.Module25.check:click()
+review.add:click()
+assert(personal.base.Module24 and not personal.base.Module25 and review.list.rows.Module25.check.checked)
+review.later:click()
+assert(popup and popup.changes == "- Old" and addonWrites == 0)
+print("Login tests passed: separate modules, scopes, skins, batches, mixed reviews, deferral, combat and retry")

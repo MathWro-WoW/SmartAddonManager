@@ -48,6 +48,7 @@ end
 local function deferReview(_, target)
     if not active(target) then return end
     local deferred = target.tracked.deferred or {}
+    for _, name in ipairs(target.addons) do deferred[name] = true end
     for _, plan in pairs(target.plans) do
         for _, name in ipairs(plan.enable) do deferred[name] = false end
         for _, name in ipairs(plan.disable) do deferred[name] = true end
@@ -59,6 +60,7 @@ end
 function ns.DismissLoginPrompt()
     dismissed = true
     if current then deferReview(nil, current) end
+    if ns.newAddons then ns.newAddons:Hide() end
     StaticPopup_Hide(dialog)
 end
 
@@ -92,7 +94,10 @@ local function collectChanges(target)
         -- Keep evidence of an unaccepted update through deferral. False means known and off.
         if not updated then expected[name] = want end
         pending[name] = new or nil
-        if differs and not (intentional and isReload) and not (tracked.deferred and tracked.deferred[name] ~= nil) then
+        local deferred = tracked.deferred and tracked.deferred[name] ~= nil
+        if new and not deferred then
+            target.addons[#target.addons + 1] = name
+        elseif differs and not (intentional and isReload) and not deferred then
             local category = intentional and "Local changes" or updated and "Profile updates" or "Other differences"
             local plan = target.plans[category]
             if not plan then
@@ -102,7 +107,6 @@ local function collectChanges(target)
             end
             local list = want and plan.enable or plan.disable
             list[#list + 1] = name
-            if new then target.addons[#target.addons + 1] = name end
         end
     end
     tracked.seen, tracked.expected = nil, expected
@@ -110,7 +114,9 @@ local function collectChanges(target)
     table.sort(target.addons)
 end
 
-local function showPrompt(category, message)
+local handleInstall
+
+local function showPrompt(category, message, skipped)
     if dismissed then return end
     local db = SmartAddonManagerDB
     local character = UnitGUID("player")
@@ -121,6 +127,13 @@ local function showPrompt(category, message)
     local target = { character = character, tracked = tracked, profile = profile, catalog = ns.ReadCatalog(character),
         plans = {}, groups = 0, addons = {} }
     collectChanges(target)
+    if #target.addons > 0 then
+        current = target
+        target.player = db.characters[character]
+        if not ns.newAddons then ns.newAddons = ns.CreateAddonReview(handleInstall) end
+        ns.newAddons:Open(target, message, skipped)
+        return
+    end
     if target.groups == 0 then return end
     if not target.plans[category] then
         for _, group in ipairs(categories) do
@@ -130,15 +143,10 @@ local function showPrompt(category, message)
     target.category, target.plan = category, target.plans[category]
     local title = ('"%s" (%s)'):format(tracked.name, ns.VariantLabel(tracked.variant))
     local text = "Your enabled addons differ from " .. title .. "."
-    if category == "Profile updates" then text = title .. " has been updated."
-    elseif category == "Local changes" then text = "Restore your local changes to match " .. title .. "?" end
-    if #target.addons == 1 then
-        text = text .. "\n\nNew addon enabled: " .. target.catalog[target.addons[1]].title
-    elseif #target.addons > 1 then
-        text = text .. ("\n\n%d new addons enabled."):format(#target.addons)
-    end
-    if #target.addons > 0 then
-        text = text .. "\nChoose Review to save to the profile or keep locally."
+    if category == "Profile updates" then
+        text = title .. " has been updated. Apply these changes to this character?"
+    elseif category == "Local changes" then
+        text = "You have local changes on " .. UnitName("player") .. ". Restore the settings from " .. title .. "?"
     end
     if target.groups > 1 then
         text = text .. "\n\nOnly the changes below will apply. Choose Review to see other differences."
@@ -148,49 +156,49 @@ local function showPrompt(category, message)
     StaticPopup_Show(dialog, text, nil, target, ns.PrepareLoginChanges(target.plan, target.catalog))
 end
 
-local function refresh(category, message)
+local function refresh(category, message, skipped)
     current = nil
+    if ns.newAddons then ns.newAddons:Hide() end
     StaticPopup_Hide(dialog)
-    C_Timer.After(0, function() showPrompt(category, message) end)
+    C_Timer.After(0, function() showPrompt(category, message, skipped) end)
 end
 
-local function addChoices(menu, target, names)
-    local tracked, profile = target.tracked, target.profile
-    local player = SmartAddonManagerDB.characters[target.character]
-    local class, character = ns.VariantLayers(tracked.variant, player.class, target.character)
-    local function excludes(layer)
-        if not layer then return false end
-        for _, name in ipairs(names) do
-            if layer[name] == false then return true end
-        end
-        return false
-    end
-    local function allowed(scope)
-        if scope == "character" or scope == "local" then return true end
-        if character and excludes(profile.character[character]) then return false end
-        return scope ~= "base" or not class or not excludes(profile.class[class])
-    end
-    local function save(scope)
-        if not active(target) or not allowed(scope) then return end
-        local key = scope == "class" and player.class or scope == "character" and target.character or nil
-        for _, name in ipairs(names) do
-            if scope == "local" then
-                tracked.localChanges = tracked.localChanges or {}
-                tracked.deferred = tracked.deferred or {}
-                tracked.localChanges[name], tracked.deferred[name] = true, true
-            else
-                ns.SetChoice(profile, scope, key, name, true)
+handleInstall = function(target, action, names)
+    if not active(target) then return end
+    local tracked = target.tracked
+    if action == "disable" then
+        if InCombatLockdown() then return end
+        local ok, message = ns.Apply({ enable = {}, disable = names }, target.character)
+        if not ok then
+            local skipped = {}
+            for _, entry in ipairs(target.entries) do
+                if not entry.checked then skipped[entry.name] = true end
             end
-            tracked.pending[name] = nil
+            refresh(nil, message, skipped)
+            return
         end
-        refresh(target.category)
+        for _, name in ipairs(names) do tracked.pending[name] = nil end
+        current = nil
+        ns.newAddons:Hide()
+        ReloadUI()
+        return
     end
-    menu:CreateButton("Shared", save, "base"):SetEnabled(allowed("base"))
-    local classLabel = "Class: " .. player.className .. (class and "" or " (not included)")
-    local personalLabel = "Personal: " .. player.name .. (character and "" or " (not included)")
-    menu:CreateButton(classLabel, save, "class"):SetEnabled(allowed("class"))
-    menu:CreateButton(personalLabel, save, "character")
-    menu:CreateButton("Keep locally", save, "local")
+
+    local key = action == "class" and target.player.class or action == "character" and target.character or nil
+    for _, name in ipairs(names) do
+        if action == "local" or action == "later" then
+            tracked.deferred = tracked.deferred or {}
+            tracked.deferred[name] = true
+            if action == "local" then
+                tracked.localChanges = tracked.localChanges or {}
+                tracked.localChanges[name] = true
+            end
+        else
+            ns.SetChoice(target.profile, action, key, name, true)
+        end
+        if action ~= "later" then tracked.pending[name] = nil end
+    end
+    refresh()
 end
 
 local function review(popup, target)
@@ -200,17 +208,6 @@ local function review(popup, target)
         for _, category in ipairs(categories) do
             if category ~= target.category and target.plans[category] then
                 menu:CreateButton(category, function() if active(target) then refresh(category) end end)
-            end
-        end
-        if #target.addons == 1 then
-            menu:CreateTitle("New addon: " .. target.catalog[target.addons[1]].title)
-            addChoices(menu, target, target.addons)
-        elseif #target.addons > 1 then
-            addChoices(menu:CreateButton("All new addons"), target, target.addons)
-            for _, name in ipairs(target.addons) do
-                local label = target.catalog[name].title
-                if label ~= name then label = label .. " (" .. name .. ")" end
-                addChoices(menu:CreateButton(label), target, { name })
             end
         end
     end)
@@ -223,7 +220,7 @@ end
 StaticPopupDialogs[dialog] = {
     text = "%s",
     button1 = "Restore & Reload", button2 = "Leave for Now", button3 = "Review…",
-    DisplayButton3 = function(_, target) return #target.addons > 0 or target.groups > 1 end,
+    DisplayButton3 = function(_, target) return target.groups > 1 end,
     timeout = 0, whileDead = true, hideOnEscape = true, noCloseOnAlt = true,
     OnShow = updateRestoreButton,
     OnCancel = deferReview,
@@ -240,7 +237,6 @@ StaticPopupDialogs[dialog] = {
         for _, name in ipairs(target.plan.enable) do tracked.expected[name] = true end
         for _, name in ipairs(target.plan.disable) do
             tracked.expected[name] = false
-            if tracked.pending then tracked.pending[name] = nil end
         end
         target.plans[target.category] = nil
         deferReview(nil, target)
@@ -267,6 +263,7 @@ events:SetScript("OnEvent", function(self, event, _, reloading)
         if tracked and not reloading then tracked.deferred = nil end
         showPrompt()
     else
+        if ns.newAddons and ns.newAddons:IsShown() then ns.newAddons:UpdateActions() end
         local popup = StaticPopup_FindVisible(dialog)
         if popup then updateRestoreButton(popup) end
     end

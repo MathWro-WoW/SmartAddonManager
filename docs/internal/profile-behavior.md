@@ -23,6 +23,8 @@ Esc → AddOns and /sam open live selections. Pending changes and applied local 
 
 Compare installed choices with the assigned configuration. Unassigned characters and missing-only differences do not prompt. Intentional local changes survive reload without an immediate restore prompt. Offer review at character login. Do not mask unrelated differences or new enabled installations. Restoring applies only the previewed changes and preserves the assignment. Saving a new addon must not silently switch configurations.
 
+Review newly installed, enabled addons first, with one checkbox per folder. Adding, keeping locally or disabling applies only to checked entries. Leave the remainder for separate review. Not Now postpones remaining installations until character login. Review profile updates, other differences and local changes separately; none of those actions may undo a new-addon decision.
+
 ## Development and release
 
 Run `lua tests/profiles.lua`, `lua tests/login.lua`, `lua tests/dialogs.lua` and `lua tests/window.lua` with Lua 5.1. The window test includes the manager. Exercise both clients, native controls and EllesmereUI Blizzard Skins+ third-party skinning. Check search, bulk, long lists, character identity, dirty navigation, combat, reload and relog. To return to native styling disable SmartAddonManager under **Skin Settings… → Third-Party Addons** and reload.

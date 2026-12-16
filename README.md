@@ -32,6 +32,11 @@ Use **Manage Profiles** to see who uses a profile, edit shared settings, customi
 
 ## At login
 
-Review differences before restoring your setup. Newly enabled installations can be added to your profile instead. You can also leave your current setup alone.
+Newly installed, enabled addons appear separately from profile updates and local changes. Each module has its own checkbox, including settings addons. Uncheck any you want to handle separately.
+
+- **Add to Profile** saves checked addons to Shared, your class or your character without reloading.
+- **Keep Locally** leaves them enabled on this character without changing the profile. They'll appear as local changes at your next login.
+- **Not Now** postpones the remaining new addons until your next login.
+- **Disable Checked & Reload** turns off only the checked addons on this character.
 
 Smart Addon Manager controls which addons are enabled, not their internal settings. Dependencies aren't automatically selected. Applying changes is unavailable in combat. Optional EllesmereUI skinning is supported.
