@@ -311,7 +311,6 @@ refresh = function(keepScroll)
     local intro = first and not db.dismissedIntro
     frame.dismiss:SetShown(intro)
     frame.restore:SetShown(profile ~= nil)
-    frame.settings:SetShown(profile ~= nil)
     frame.restore:SetEnabled(canRestore)
     frame.profile:SetShown(not first)
     frame.manage:SetShown(not first)
@@ -429,14 +428,6 @@ local function stageProfile(name, variant)
     ns.StageRestore()
 end
 
-local function settingsMenu(_, menu)
-    for _, variant in ipairs({ "base", "class", "character" }) do
-        menu:CreateButton(ns.VariantLabel(variant), function()
-            stageProfile(previewName or appliedProfile().name, variant)
-        end)
-    end
-end
-
 local function bulk(value)
     confirm((value and "Enable" or "Disable") .. " all managed addons, including hidden results? This replaces pending choices.", function()
         edits = {}
@@ -469,9 +460,12 @@ local function profileMenu(_, menu)
     table.sort(names)
     for _, name in ipairs(names) do
         local active = assigned and assigned.name == name
-        menu:CreateButton(name .. (active and " (active)" or ""), function()
+        local submenu = menu:CreateButton(name .. (active and " (active)" or ""), function()
             stageProfile(name, active and assigned.variant or "character")
         end)
+        for _, variant in ipairs({ "base", "class", "character" }) do
+            submenu:CreateButton(ns.VariantLabel(variant), function() stageProfile(name, variant) end)
+        end
     end
     menu:CreateDivider()
     if previewName then
@@ -524,9 +518,6 @@ local function createWindow()
     frame.help = label("GameFontHighlightSmall", -68, -322)
     frame.profile = action("Switch Profile",142,"TOPRIGHT",-170,-40,function(self)
         MenuUtil.CreateContextMenu(self, profileMenu)
-    end)
-    frame.settings = action("Settings to Include",142,"TOPRIGHT",-170,-70,function(self)
-        MenuUtil.CreateContextMenu(self, settingsMenu)
     end)
     frame.manage = action("Manage Profiles", 142, "TOPRIGHT",-22,-40,manage)
     frame.create = action("Create Profile…", 142, "TOPRIGHT",-22,-40,ns.OpenCreate)

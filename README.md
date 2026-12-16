@@ -16,7 +16,7 @@ Uncheck the addon and choose **Apply & Reload**. This changes only the character
 
 1. Choose **Create Profile…** and name your current selection, including pending changes. Choose whether to use it on this character.
 2. On another character, choose **Switch Profile** and pick the same profile. The checkboxes preview that profile in place, replacing pending selections. Choose **Discard** to cancel or **Activate** to switch. If everything already matches, no reload is needed.
-3. Use **Settings to Include** to change the preview. **Shared** is the starting list. **Class** adds exceptions for your class. **Personal** adds exceptions for this character, which take priority over both.
+3. To choose which settings to include, hover over a profile in **Switch Profile** and pick an option from its submenu. **Shared** is the starting list. **Class** adds exceptions for your class. **Personal** adds exceptions for this character, which take priority over both.
 
 Profiles are shared across your characters on the same client. Each character chooses its own profile. **Switch Profile → Stop Using Profile** keeps the enabled addons but stops following the profile.
 

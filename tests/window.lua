@@ -95,7 +95,14 @@ click('Apply & Reload')
 assert(not flags.Bags and reloads == 2, 'bulk must include hidden rows')
 SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
 local choices = { SetScrollMode=noop, CreateDivider=noop }
-function choices:CreateButton(label, callback) self[label]=callback end
+local flyouts = {}
+function choices:CreateButton(label, callback)
+    self[label] = callback
+    local submenu = {}
+    function submenu:CreateButton(text, pick) self[text] = pick end
+    flyouts[label] = submenu
+    return submenu
+end
 MenuUtil = { CreateContextMenu = function(owner, generate) generate(owner, choices) end }
 click('Switch Profile')
 choices['Stop Using Profile']()
@@ -149,12 +156,17 @@ click('Discard')
 assert(not widgets.list.rows.Map.check.checked and widgets.list.rows.Meter.check.checked)
 click('Switch Profile')
 choices.Raid()
-click('Settings to Include')
-choices.Shared()
+click('Switch Profile')
+flyouts.Raid.Shared()
 click('Activate Profile')
 assert(db.appliedProfiles.hero.variant == 'base' and db.appliedProfiles.hero.name == 'Raid' and reloads == 4)
-click('Settings to Include')
-choices['Shared + Class + Personal']()
+click('Switch Profile')
+local raid = flyouts['Raid (active)']
+assert(widgets.list.rows.Meter.check.checked and not widgets.list.rows.Map.check.checked)
+raid['Shared + Class']()
+assert(not widgets.list.rows.Meter.check.checked and not widgets.list.rows.Map.check.checked)
+click('Switch Profile')
+flyouts['Raid (active)']['Shared + Class + Personal']()
 combat = true
 widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_DISABLED')
 assert(not buttons['Activate & Reload'].enabled)
