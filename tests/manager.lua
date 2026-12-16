@@ -27,8 +27,8 @@ function CreateFrame(kind, name, parent, template)
         function f:SetTabVisuallySelected(id) self.selected = id end
     elseif kind == 'DropdownButton' then
         menus[#menus + 1] = f
+        function f:GetArrowAtlas() return 'common-dropdown-classic-a-buttonDown' end
     elseif kind == 'Button' then
-        function f:CreateTexture() return { SetPoint = f.SetPoint, SetSize = f.SetSize, SetAtlas = f.SetWidth } end
         function f:SetHighlightTexture() end
         function f:LockHighlight() end
         function f:UnlockHighlight() end
@@ -48,7 +48,7 @@ local function choose(label, excluded)
         if dropdown:IsShown() then dropdown:generate(menu) end
     end
     MenuUtil.CreateContextMenu = function(owner, generate) generate(owner, menu) end
-    if buttons.More.enabled ~= false then click('More') end
+    click('More')
     for text in pairs(items) do
         assert(not text:find("unknown", 1, true) and not text:find("legacy", 1, true))
         assert(not excluded or not text:find(excluded, 1, true))

@@ -379,14 +379,12 @@ function ns.CreateManager(parent, back)
     end)
 
     local moreMenu
-    local more = ns.Button(sidebar, "More", 98, function(self)
+    -- Keep the arrow in the label so button skins can't strip it as background artwork.
+    local moreLabel = "More  |A:" .. picker:GetArrowAtlas() .. ":20:20|a"
+    local more = ns.Button(sidebar, moreLabel, 98, function(self)
         MenuUtil.CreateContextMenu(self, moreMenu)
     end)
     more:SetPoint("BOTTOMRIGHT")
-    local arrow = more:CreateTexture(nil, "OVERLAY")
-    arrow:SetAtlas("common-dropdown-a-button")
-    arrow:SetSize(18, 18)
-    arrow:SetPoint("RIGHT", -5, 0)
     local function loadProfiles(selected)
         local active = assignments[player] and assignments[player].name
         if not db.profiles[selected] then selected = active end

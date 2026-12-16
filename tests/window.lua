@@ -25,7 +25,10 @@ local function noop() end
 local methods = {}
 function methods:SetScript(event, handler) self[event] = handler end
 methods.HookScript = methods.SetScript
-function methods:SetText(text) self.text = text; if self.kind == 'Button' then buttons[text] = self end end
+function methods:SetText(text)
+    self.text = text
+    if self.kind == 'Button' then buttons[text:gsub('%s*|A:.-|a', '')] = self end
+end
 function methods:GetText() return self.text or '' end
 function methods:SetChecked(value) self.checked = value end
 function methods:GetChecked() return self.checked end
