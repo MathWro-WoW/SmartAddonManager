@@ -26,21 +26,24 @@ function ns.Dropdown(parent, width, generate, label)
     return control
 end
 
-function ns.SkinButton(theme, control)
-    theme.Button(control)
+function ns.SkinButton(theme, control, keepKeys)
+    theme.Button(control, keepKeys)
     theme.StateButtonLabel(control)
 end
 
+local dropdownKeepKeys = { "menuArrow" }
+
 function ns.SkinDropdown(theme, control)
     if control.menuArrow then return end
-    ns.SkinButton(theme, control)
+    -- EUI snapshots the textures to preserve on future skin refreshes at setup.
+    local arrow = control:CreateTexture(nil, "OVERLAY")
+    control.menuArrow = arrow
+    ns.SkinButton(theme, control, dropdownKeepKeys)
     local text = control.Text
     text:ClearAllPoints()
     text:SetPoint("LEFT", 10, 0)
     text:SetPoint("RIGHT", -28, 0)
     text:SetJustifyH("CENTER")
-    local arrow = control:CreateTexture(nil, "OVERLAY")
-    control.menuArrow = arrow
     arrow:SetTexture("Interface\\AddOns\\EllesmereUI\\media\\icons\\eui-arrow-down3.png")
     arrow:SetSize(16, 14)
     arrow:SetPoint("RIGHT", -9, 0)

@@ -43,6 +43,8 @@ function methods:GetRight() return nil end
 function methods:CreateFontString() return CreateFrame('Font') end
 function methods:CreateTexture()
     local t = CreateFrame('Texture')
+    self.textures = self.textures or {}
+    table.insert(self.textures, t)
     function t:SetTexture(path) self.path = path end
     t.SetAtlas = t.SetTexture
     function t:SetVertexColor(...) self.color = {...} end
@@ -63,7 +65,10 @@ function CreateFrame(kind, name, parent, template)
     if template == 'BasicFrameTemplateWithInset' then f.TitleText = f:CreateFontString() end
     if template == 'CheckboxWithLabelTemplate' then f.Text = f:CreateFontString() end
     if template == 'SearchBoxTemplate' then widgets.search = f end
-    if kind == 'DropdownButton' then f.Text = f:CreateFontString() end
+    if kind == 'DropdownButton' then
+        f.Text = f:CreateFontString()
+        f.Arrow = f:CreateTexture()
+    end
     return f
 end
 function CreateScrollBoxListLinearView() return {SetElementExtent=noop, SetElementInitializer=function(self, _, cb) self.init=cb end} end
@@ -220,9 +225,23 @@ assert(flags.Map and db.appliedProfiles.hero.variant == 'character' and reloads 
 print('Inline switching passed: preview, discard, missing, settings, combat, partial failure and retry')
 
 -- Recreate the window with the optional skin registered before the first open.
+-- EUI records protected textures at setup and fades other artwork again later.
+local function skinButton(control, keepKeys)
+    if control.kind ~= 'DropdownButton' then return end
+    local keep = {}
+    for _, key in ipairs(keepKeys or {}) do
+        if control[key] then keep[control[key]] = true end
+    end
+    function control:restrip()
+        for _, texture in ipairs(self.textures) do
+            if not keep[texture] then texture:Hide() end
+        end
+    end
+    control:restrip()
+end
 local theme = {
     Shell=noop, Inset=noop, CloseButton=noop, Dropdown=noop, EditBox=noop, Checkbox=noop,
-    Font=noop, ScrollBar=noop, Button=noop, OnLooksChanged=noop, Panel=noop,
+    Font=noop, ScrollBar=noop, Button=skinButton, OnLooksChanged=noop, Panel=noop,
     GetAccentColor=function() return 1,1,1 end,
     StateButtonLabel=function(control) control.stateLabel = true end,
 }
@@ -230,6 +249,10 @@ EllesmereUI = { RegisterSkin=function(_, callback) callback(theme) end }
 assert(loadfile('Window.lua'))('SmartAddonManager',ns)
 SlashCmdList.SMARTADDONMANAGER()
 assert(buttons['Switch Profile'].menuArrow.color[1] == 1 and buttons['Apply & Reload'].stateLabel)
+local switch = buttons['Switch Profile']
+switch:restrip()
+assert(switch.menuArrow:IsShown() and not switch.Arrow:IsShown(),
+    'skin refresh must leave just the accent chevron visible')
 local prior = flags.Meter
 toggle('Meter')
 click('Discard')
