@@ -97,6 +97,11 @@ SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
 local choices = { SetScrollMode=noop, CreateDivider=noop }
 local flyouts = {}
 MenuResponse = { CloseAll = 1 }
+function choices:CreateCheckbox(label, selected, callback)
+    local submenu = self:CreateButton(label, callback)
+    submenu.active = selected()
+    return submenu
+end
 function choices:CreateButton(label, callback)
     self[label] = callback
     local submenu = {}
@@ -150,7 +155,8 @@ SlashCmdList.SMARTADDONMANAGER(); SlashCmdList.SMARTADDONMANAGER()
 local db = SmartAddonManagerDB
 db.profiles.Raid = { base = { Bags=true, Meter=true, Missing=true }, class={ MAGE={ Meter=false } }, character={ hero={ Map=true } } }
 click('Switch Profile')
-assert(flyouts['Daily (active)'].checked['Shared + Class + Personal'])
+assert(flyouts.Daily.active and not flyouts.Raid.active)
+assert(flyouts.Daily.checked['Shared + Class + Personal'])
 assert(not flyouts.Raid.checked['Shared + Class + Personal'])
 choices.Raid()
 click('Hide Changes')
@@ -168,15 +174,16 @@ flyouts.Raid.Shared()
 click('Activate Profile')
 assert(db.appliedProfiles.hero.variant == 'base' and db.appliedProfiles.hero.name == 'Raid' and reloads == 4)
 click('Switch Profile')
-local raid = flyouts['Raid (active)']
+local raid = flyouts.Raid
+assert(raid.active and not flyouts.Daily.active)
 assert(raid.checked.Shared and not raid.checked['Shared + Class'] and not raid.checked['Shared + Class + Personal'])
 assert(widgets.list.rows.Meter.check.checked and not widgets.list.rows.Map.check.checked)
 raid['Shared + Class']()
 assert(not widgets.list.rows.Meter.check.checked and not widgets.list.rows.Map.check.checked)
 click('Switch Profile')
-assert(flyouts['Raid (active)'].checked.Shared and not flyouts['Raid (active)'].checked['Shared + Class'],
+assert(flyouts.Raid.checked.Shared and not flyouts.Raid.checked['Shared + Class'],
     'preview must not move the active checkmark')
-flyouts['Raid (active)']['Shared + Class + Personal']()
+flyouts.Raid['Shared + Class + Personal']()
 combat = true
 widgets.SmartAddonManagerWindow:OnEvent('PLAYER_REGEN_DISABLED')
 assert(not buttons['Activate & Reload'].enabled)

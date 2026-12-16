@@ -459,9 +459,10 @@ local function profileMenu(_, menu)
     for name in pairs(db.profiles) do names[#names+1] = name end
     table.sort(names)
     for _, name in ipairs(names) do
-        local active = assigned and assigned.name == name
-        local submenu = menu:CreateButton(name .. (active and " (active)" or ""), function()
+        local active = assigned ~= nil and assigned.name == name
+        local submenu = menu:CreateCheckbox(name, function() return active end, function()
             stageProfile(name, active and assigned.variant or "character")
+            return MenuResponse.CloseAll
         end)
         for _, variant in ipairs({ "base", "class", "character" }) do
             submenu:CreateCheckbox(ns.VariantLabel(variant), function()
