@@ -141,6 +141,7 @@ function ns.CreateManager(parent, back)
         row.reset:SetShown(scope ~= "base" and own)
         row.reset:SetText("Reset to " .. entry.source)
         local source = own and sources[scope] or entry.source
+        if not own and not choice and source == "Shared" then source = "Off by default" end
         row.state:SetText((pending and "* " or "") .. (entry.info and "" or "Missing · ") .. source)
     end
 

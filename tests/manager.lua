@@ -101,6 +101,7 @@ manager = ns.CreateManager(widgets.SmartAddonManagerWindow, function() closed = 
 manager:Skin(theme)
 manager:Open('Daily')
 local daily, raid = widgets.profiles.rows.Daily, widgets.profiles.rows.Raid
+assert(widgets.list.rows.Map.state.text == 'Off by default' and widgets.list.rows.Bags.state.text == 'Shared')
 assert(daily.title.text == 'Daily' and daily.state.text:find('3 characters') and raid.title.text == 'Raid')
 assert(daily.pick:GetHighlightTexture().color[4] < 0.2, 'hover must not obscure the profile label')
 raid.pick:OnClick()
@@ -133,6 +134,8 @@ choose('West', 'East')
 assert(menus[#menus-1].menuArrow.color[1] == 0.7)
 widgets.list.rows.Bags.reset:OnClick()
 assert(not widgets.list.rows.Bags.check:GetChecked(), 'reset must use the offline alt’s class, including false')
+assert(widgets.list.rows.Bags.state.text:find('Class') and widgets.list.rows.Meter.state.text == 'Off by default',
+    'a class exclusion and an absent choice must remain distinguishable')
 toggle('Meter')
 click('Save Changes')
 assert(profile.character.alt.Meter and profile.character.alt.Bags == nil and not profile.character.hero,

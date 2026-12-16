@@ -297,7 +297,7 @@ local function sourceLabel(profile, classKey, characterKey, name, className)
     if personal and personal[name] ~= nil then return "Personal" end
     local group = profile.class[classKey]
     if group and group[name] ~= nil then return className end
-    return "Shared"
+    return profile.base[name] and "Shared" or "Off by default"
 end
 
 refresh = function(keepScroll)
