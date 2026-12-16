@@ -68,6 +68,16 @@ function ns.CreateManager(parent, back)
     local picker = CreateFrame("DropdownButton", nil, editor, "WowStyle1DropdownTemplate")
     picker:SetPoint("TOPLEFT", 0, -80)
     picker:SetWidth(300)
+    local themedPicker, pickerMenu, pickerLabel
+    local function updatePicker()
+        picker:SetShown(pickerLabel ~= nil and not themedPicker)
+        if themedPicker then
+            themedPicker:SetShown(pickerLabel ~= nil)
+            if pickerLabel then themedPicker:SetText(pickerLabel) end
+        elseif pickerLabel then
+            picker:GenerateMenu()
+        end
+    end
     local shared = label(editor, "GameFontNormal")
     shared:SetPoint("TOPLEFT", 2, -87)
     shared:SetText("Defaults for everyone using this profile")
@@ -278,12 +288,11 @@ function ns.CreateManager(parent, back)
     end
 
     local function showTarget(layer, target, message, keepScroll)
-        scope, key = layer, target
+        scope, key, pickerLabel = layer, target, nil
         tabs:SetTabVisuallySelected(tabIDs[layer])
         syncTabs()
         shared:SetText("Defaults for everyone using this profile")
         shared:SetShown(layer == "base")
-        picker:SetShown(layer ~= "base")
         local count = 0
         for _ in pairs(profile.base) do count = count + 1 end
         summary:SetText(("Used by %s · %d shared addons"):format(characterCount(usage), count))
@@ -296,7 +305,7 @@ function ns.CreateManager(parent, back)
                 if choice.key == target then selected = choice; break end
             end
             if not selected then
-                picker:Hide()
+                updatePicker()
                 shared:SetText(selectedClassName .. " characters")
                 shared:Show()
                 help:SetText("No known characters. Log in on this class or choose another under Classes.")
@@ -305,15 +314,15 @@ function ns.CreateManager(parent, back)
                 footer()
                 return
             end
-            key = selected.key
+            key, pickerLabel = selected.key, selected.name
             if layer == "class" then
                 selectedClass, selectedClassName = key, selected.name
                 help:SetText("Known users: " .. selected.detail .. ". Personal choices take priority.")
             else
                 help:SetText(selectedClassName .. " · " .. selected.detail .. " · Change class under Classes")
             end
-            picker:GenerateMenu()
         end
+        updatePicker()
         loadRows(keepScroll)
         footer(message)
     end
@@ -346,7 +355,7 @@ function ns.CreateManager(parent, back)
         guard(function() showTarget(layer, layer == "class" and selectedClass or nil) end)
         return true -- Select only after the previous draft is resolved.
     end)
-    picker:SetupMenu(function(_, menu)
+    pickerMenu = function(_, menu)
         if scope == "base" or not targets then return end
         menu:SetScrollMode(320)
         local function selected(value) return value == key end
@@ -357,7 +366,8 @@ function ns.CreateManager(parent, back)
             local text = scope == "class" and (choice.name .. " · " .. choice.detail) or choice.name
             menu:CreateRadio(text, selected, pick, choice.key)
         end
-    end)
+    end
+    picker:SetupMenu(pickerMenu)
 
     local function selectProfile(item)
         profile = nil
@@ -379,7 +389,7 @@ function ns.CreateManager(parent, back)
         end
     end
     local profiles, profileBar
-    profiles, profileBar = scrollList(sidebar, 63, 46, function(row, item)
+    profiles, profileBar = scrollList(sidebar, 68, 46, function(row, item)
         if not row.pick then
             row.pick = CreateFrame("Button", nil, row)
             row.pick:SetAllPoints()
@@ -533,6 +543,11 @@ function ns.CreateManager(parent, back)
     local title = label(sidebar, "GameFontNormal")
     title:SetPoint("TOPLEFT", 3, -41)
     title:SetText("Profiles")
+    local divider = sidebar:CreateTexture(nil, "ARTWORK")
+    divider:SetPoint("TOPLEFT", 0, -60)
+    divider:SetPoint("TOPRIGHT", -20, -60)
+    divider:SetHeight(1)
+    divider:SetColorTexture(1, 1, 1, 0.18)
     local goBack = ns.Button(sidebar, "Back to Addons", 150, frame.RequestClose)
     goBack:SetPoint("TOPLEFT")
     local create = ns.Button(sidebar, "Create…", 100, function() guard(ns.OpenCreate) end)
@@ -557,7 +572,12 @@ function ns.CreateManager(parent, back)
         syncTabs()
         skin.OnLooksChanged(function() profiles:ForEachFrame(tintSelection) end)
         for _, text in ipairs({ title, heading, summary, shared, help, status, empty }) do skin.Font(text) end
-        skin.Dropdown(picker)
+        themedPicker = ns.Button(editor, "", 300, function(self)
+            MenuUtil.CreateContextMenu(self, pickerMenu)
+        end)
+        themedPicker:SetPoint("TOPLEFT", 0, -80)
+        ns.SkinButton(skin, themedPicker, true)
+        updatePicker()
         skin.EditBox(search)
         skin.ScrollBar(scrollBar)
         skin.ScrollBar(profileBar)
