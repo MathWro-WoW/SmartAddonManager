@@ -49,7 +49,12 @@ function methods:CreateTexture()
     function t:SetColorTexture(...) self.color = {...} end
     return t
 end
-function methods:SetupMenu(callback) self.generate = callback; widgets.dropdown = self end
+function methods:SetupMenu(callback) self.generate = callback end
+function methods:OverrideText(label)
+    self:SetText(label)
+    buttons[label] = self
+    self.OnClick = function(owner) MenuUtil.CreateContextMenu(owner, self.generate) end
+end
 function methods:ForEachFrame(callback) for _, row in pairs(self.rows or {}) do callback(row) end end
 for key in ('SetPoint SetSize SetWidth SetHeight SetFrameStrata SetClampedToScreen EnableMouse SetMovable RegisterForDrag SetJustifyH SetWordWrap SetDefaultText GenerateMenu SetHitRectInsets RegisterEvent UnregisterEvent ClearFocus ClearAllPoints SetTextColor SetAllPoints SetJustifyV'):gmatch('%S+') do methods[key] = noop end
 function CreateFrame(kind, name, parent, template)
@@ -58,6 +63,7 @@ function CreateFrame(kind, name, parent, template)
     if template == 'BasicFrameTemplateWithInset' then f.TitleText = f:CreateFontString() end
     if template == 'CheckboxWithLabelTemplate' then f.Text = f:CreateFontString() end
     if template == 'SearchBoxTemplate' then widgets.search = f end
+    if kind == 'DropdownButton' then f.Text = f:CreateFontString() end
     return f
 end
 function CreateScrollBoxListLinearView() return {SetElementExtent=noop, SetElementInitializer=function(self, _, cb) self.init=cb end} end

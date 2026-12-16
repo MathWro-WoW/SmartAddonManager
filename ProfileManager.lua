@@ -65,19 +65,7 @@ function ns.CreateManager(parent, back)
     tabs:SetPoint("TOPLEFT", 0, -41)
     tabs.minTabWidth = 160
     local tabIDs = { base = tabs:AddTab("Shared"), class = tabs:AddTab("Classes"), character = tabs:AddTab("Characters") }
-    local picker = CreateFrame("DropdownButton", nil, editor, "WowStyle1DropdownTemplate")
-    picker:SetPoint("TOPLEFT", 0, -80)
-    picker:SetWidth(300)
-    local themedPicker, pickerMenu, pickerLabel
-    local function updatePicker()
-        picker:SetShown(pickerLabel ~= nil and not themedPicker)
-        if themedPicker then
-            themedPicker:SetShown(pickerLabel ~= nil)
-            if pickerLabel then themedPicker:SetText(pickerLabel) end
-        elseif pickerLabel then
-            picker:GenerateMenu()
-        end
-    end
+    local picker
     local shared = label(editor, "GameFontNormal")
     shared:SetPoint("TOPLEFT", 2, -87)
     shared:SetText("Defaults for everyone using this profile")
@@ -288,7 +276,7 @@ function ns.CreateManager(parent, back)
     end
 
     local function showTarget(layer, target, message, keepScroll)
-        scope, key, pickerLabel = layer, target, nil
+        scope, key = layer, target
         tabs:SetTabVisuallySelected(tabIDs[layer])
         syncTabs()
         shared:SetText("Defaults for everyone using this profile")
@@ -305,7 +293,7 @@ function ns.CreateManager(parent, back)
                 if choice.key == target then selected = choice; break end
             end
             if not selected then
-                updatePicker()
+                picker:Hide()
                 shared:SetText(selectedClassName .. " characters")
                 shared:Show()
                 help:SetText("No known characters. Log in on this class or choose another under Classes.")
@@ -314,7 +302,7 @@ function ns.CreateManager(parent, back)
                 footer()
                 return
             end
-            key, pickerLabel = selected.key, selected.name
+            key = selected.key
             if layer == "class" then
                 selectedClass, selectedClassName = key, selected.name
                 help:SetText("Known users: " .. selected.detail .. ". Personal choices take priority.")
@@ -322,7 +310,8 @@ function ns.CreateManager(parent, back)
                 help:SetText(selectedClassName .. " · " .. selected.detail .. " · Change class under Classes")
             end
         end
-        updatePicker()
+        picker:SetShown(layer ~= "base")
+        if layer ~= "base" then picker:GenerateMenu() end
         loadRows(keepScroll)
         footer(message)
     end
@@ -355,7 +344,7 @@ function ns.CreateManager(parent, back)
         guard(function() showTarget(layer, layer == "class" and selectedClass or nil) end)
         return true -- Select only after the previous draft is resolved.
     end)
-    pickerMenu = function(_, menu)
+    picker = ns.Dropdown(editor, 300, function(_, menu)
         if scope == "base" or not targets then return end
         menu:SetScrollMode(320)
         local function selected(value) return value == key end
@@ -366,8 +355,8 @@ function ns.CreateManager(parent, back)
             local text = scope == "class" and (choice.name .. " · " .. choice.detail) or choice.name
             menu:CreateRadio(text, selected, pick, choice.key)
         end
-    end
-    picker:SetupMenu(pickerMenu)
+    end)
+    picker:SetPoint("TOPLEFT", 0, -80)
 
     local function selectProfile(item)
         profile = nil
@@ -421,15 +410,7 @@ function ns.CreateManager(parent, back)
         markSelection(row)
     end)
 
-    local moreMenu
-    local more = ns.Button(sidebar, "More", 98, function(self)
-        MenuUtil.CreateContextMenu(self, moreMenu)
-    end)
-    more:SetPoint("BOTTOMRIGHT")
-    local nativeArrow = more:CreateTexture(nil, "OVERLAY")
-    nativeArrow:SetAtlas(picker:GetArrowAtlas())
-    nativeArrow:SetSize(18, 18)
-    nativeArrow:SetPoint("RIGHT", -6, 0)
+    local more
     local function loadProfiles(selected)
         local active = assignments[player] and assignments[player].name
         if not db.profiles[selected] then selected = active end
@@ -520,7 +501,7 @@ function ns.CreateManager(parent, back)
             loadProfiles()
         end,
     }
-    moreMenu = function(_, menu)
+    more = ns.Dropdown(sidebar, 98, function(_, menu)
         if not profile then return end
         local function rename() StaticPopup_Show(nameDialog, ('Rename "%s".'):format(name)) end
         local function duplicate()
@@ -538,7 +519,8 @@ function ns.CreateManager(parent, back)
         menu:CreateButton("Duplicate…", guard, duplicate)
         menu:CreateButton("Replace Shared from Current Character…", guard, replace)
         menu:CreateButton("Delete…", guard, delete)
-    end
+    end, "More")
+    more:SetPoint("BOTTOMRIGHT")
 
     local title = label(sidebar, "GameFontNormal")
     title:SetPoint("TOPLEFT", 3, -41)
@@ -564,20 +546,15 @@ function ns.CreateManager(parent, back)
     end)
     function frame:Skin(theme)
         skin = theme
-        nativeArrow:Hide()
-        for _, control in ipairs({ goBack, create, more, save, discard, review }) do
-            ns.SkinButton(skin, control, control == more)
+        for _, control in ipairs({ goBack, create, save, discard, review }) do
+            ns.SkinButton(skin, control)
         end
+        ns.SkinDropdown(skin, more)
+        ns.SkinDropdown(skin, picker)
         for _, tab in ipairs(tabs.tabs) do skin.Tab(tab) end
         syncTabs()
         skin.OnLooksChanged(function() profiles:ForEachFrame(tintSelection) end)
         for _, text in ipairs({ title, heading, summary, shared, help, status, empty }) do skin.Font(text) end
-        themedPicker = ns.Button(editor, "", 300, function(self)
-            MenuUtil.CreateContextMenu(self, pickerMenu)
-        end)
-        themedPicker:SetPoint("TOPLEFT", 0, -80)
-        ns.SkinButton(skin, themedPicker, true)
-        updatePicker()
         skin.EditBox(search)
         skin.ScrollBar(scrollBar)
         skin.ScrollBar(profileBar)

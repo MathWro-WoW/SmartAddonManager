@@ -18,10 +18,27 @@ function ns.Button(parent, text, width, onClick)
     return widget
 end
 
-function ns.SkinButton(theme, control, menu)
+function ns.Dropdown(parent, width, generate, label)
+    local control = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    control:SetSize(width, 24)
+    if label then control:OverrideText(label) end
+    control:SetupMenu(generate)
+    return control
+end
+
+function ns.SkinButton(theme, control)
     theme.Button(control)
     theme.StateButtonLabel(control)
-    if not menu or control.menuArrow then return end
+end
+
+function ns.SkinDropdown(theme, control)
+    if control.menuArrow then return end
+    ns.SkinButton(theme, control)
+    local text = control.Text
+    text:ClearAllPoints()
+    text:SetPoint("LEFT", 10, 0)
+    text:SetPoint("RIGHT", -28, 0)
+    text:SetJustifyH("CENTER")
     local arrow = control:CreateTexture(nil, "OVERLAY")
     control.menuArrow = arrow
     arrow:SetTexture("Interface\\AddOns\\EllesmereUI\\media\\icons\\eui-arrow-down3.png")
@@ -114,7 +131,8 @@ local function skinWindow()
     skin.CloseButton(shell.CloseButton)
     skin.EditBox(frame.search)
     skin.ScrollBar(frame.scrollBar)
-    for _, widget in ipairs(frame.buttons) do ns.SkinButton(skin, widget, widget == frame.profile) end
+    for _, widget in ipairs(frame.buttons) do ns.SkinButton(skin, widget) end
+    ns.SkinDropdown(skin, frame.profile)
     skin.Font(shell.TitleText)
     if manager then manager:Skin(skin) end
     skin.Font(frame.activeProfileLabel)
@@ -541,9 +559,8 @@ local function createWindow()
     end
     frame.activeProfileLabel = label("GameFontNormal", -42, -322)
     frame.help = label("GameFontHighlightSmall", -68, -322)
-    frame.profile = action("Switch Profile",142,"TOPRIGHT",-170,-40,function(self)
-        MenuUtil.CreateContextMenu(self, profileMenu)
-    end)
+    frame.profile = ns.Dropdown(frame, 142, profileMenu, "Switch Profile")
+    frame.profile:SetPoint("TOPRIGHT", -170, -40)
     frame.manage = action("Manage Profiles", 142, "TOPRIGHT",-22,-40,manage)
     frame.create = action("Create Profile…", 142, "TOPRIGHT",-22,-40,ns.OpenCreate)
     frame.dismiss = action("Not Now", 96, "TOPRIGHT",-170,-40,function() db.dismissedIntro = true; refresh(true) end)

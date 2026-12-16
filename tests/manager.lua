@@ -12,7 +12,7 @@ function GetClassInfo(id)
     if id == 1 then return 'Mage', 'MAGE' end
     return 'Druid', 'DRUID'
 end
-local tabs, menus, managerFrame = {}, {}
+local tabs, menus = {}, {}
 function CreateFrame(kind, name, parent, template)
     local f = create(kind, name, parent, template)
     if template == 'TabSystemTemplate' then
@@ -29,7 +29,6 @@ function CreateFrame(kind, name, parent, template)
         function f:SetTabVisuallySelected(id) self.selected = id end
     elseif kind == 'DropdownButton' then
         menus[#menus + 1] = f
-        function f:GetArrowAtlas() return 'common-dropdown-classic-a-buttonDown' end
     elseif kind == 'Button' then
         function f:SetHighlightTexture(path)
             self.highlight = self:CreateTexture()
@@ -52,12 +51,6 @@ local function choose(label, excluded)
     function menu:CreateRadio(text, _, fn, value) return self:CreateButton(text, fn, value) end
     for _, dropdown in ipairs(menus) do
         if dropdown:IsShown() then dropdown:generate(menu) end
-    end
-    MenuUtil.CreateContextMenu = function(owner, generate) generate(owner, menu) end
-    for _, button in pairs(buttons) do
-        if button.menuArrow and button.parent and button.parent.parent == managerFrame and button:IsShown() then
-            button:OnClick()
-        end
     end
     for text in pairs(items) do
         assert(not text:find("unknown", 1, true) and not text:find("legacy", 1, true))
@@ -105,7 +98,6 @@ assert(widgets.profiles.rows.Daily.selection.shown and not widgets.profiles.rows
 manager:Hide()
 -- With EUI active at login the manager is skinned before any rows exist.
 manager = ns.CreateManager(widgets.SmartAddonManagerWindow, function() closed = true; manager:Hide() end)
-managerFrame = manager
 manager:Skin(theme)
 manager:Open('Daily')
 local daily, raid = widgets.profiles.rows.Daily, widgets.profiles.rows.Raid
@@ -130,7 +122,7 @@ respond('OnAccept')
 assert(profile.base.Map, 'save before leaving must write to the previous target')
 assert(selectedTabs.Classes and not selectedTabs.Shared)
 choose('Druid')
-assert(buttons.Druid.menuArrow.color[1] == 0.7)
+assert(menus[#menus-1].menuArrow.color[1] == 0.7)
 assert(not widgets.list.rows.Bags.check:GetChecked())
 widgets.list.rows.Bags.reset:OnClick()
 assert(widgets.list.rows.Bags.check:GetChecked(), 'reset must preview Shared')
@@ -138,7 +130,7 @@ tabs.Characters()
 respond('OnAlt')
 assert(profile.class.DRUID.Bags == false, 'discard must preserve the saved class exclusion')
 choose('West', 'East')
-assert(buttons['Hero-West'].menuArrow.color[1] == 0.7)
+assert(menus[#menus-1].menuArrow.color[1] == 0.7)
 widgets.list.rows.Bags.reset:OnClick()
 assert(not widgets.list.rows.Bags.check:GetChecked(), 'reset must use the offline alt’s class, including false')
 toggle('Meter')

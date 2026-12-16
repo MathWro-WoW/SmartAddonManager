@@ -41,6 +41,10 @@ function widget:GetChecked() return self.checked end
 function widget:CreateFontString() return CreateFrame("Font") end
 function widget:GetElementData() return self.entry end
 function widget:SetupMenu(callback) self.menu = callback end
+widget.ClearAllPoints = noop
+function widget:CreateTexture()
+    return {SetTexture=noop, SetPoint=noop, SetSize=noop, SetVertexColor=function(self,r,g,b) self.color={r,g,b} end}
+end
 function widget:pick(value)
     local options = { SetScrollMode = noop, CreateRadio = function(menu, _, _, pick, key) menu[key] = pick end }
     self:menu(options)
@@ -54,7 +58,7 @@ end
 function CreateFrame(kind, _, _, template)
     local f = setmetatable({ kind = kind, shown = true }, { __index = widget })
     if template == "BasicFrameTemplateWithInset" then dialog = f; f.TitleText = f:CreateFontString() end
-    if template == "CheckboxWithLabelTemplate" then f.Text = f:CreateFontString() end
+    if template == "CheckboxWithLabelTemplate" or kind == "DropdownButton" then f.Text = f:CreateFontString() end
     return f
 end
 function CreateScrollBoxListLinearView()
@@ -109,7 +113,10 @@ local rows
 flags.Map = false
 tracked.localChanges = { Map = false }
 local edits = { Bags = false, Meter = true }
+ns.skin = { Shell=noop, Inset=noop, CloseButton=noop, Button=noop, StateButtonLabel=noop, EditBox=noop,
+    Checkbox=noop, ScrollBar=noop, Font=noop, OnLooksChanged=noop, GetAccentColor=function() return 0.1,0.8,0.7 end }
 ns.ShowSave(edits)
+assert(dialog.profile.menuArrow.color[2] == 0.8 and dialog.scope.menuArrow.color[2] == 0.8)
 rows = dialog.list.rows
 assert(rows.Bags.check.checked and rows.Meter.check.checked and not rows.Map.check.checked,
     "saving pending edits must not silently include earlier local changes")
