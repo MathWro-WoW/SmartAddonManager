@@ -12,7 +12,7 @@ function GetClassInfo(id)
     if id == 1 then return 'Mage', 'MAGE' end
     return 'Druid', 'DRUID'
 end
-local tabs, menus = {}, {}
+local tabs, menus, strokes = {}, {}, {}
 function CreateFrame(kind, name, parent, template)
     local f = create(kind, name, parent, template)
     if template == 'TabSystemTemplate' then
@@ -27,7 +27,13 @@ function CreateFrame(kind, name, parent, template)
         function f:SetTabVisuallySelected(id) self.selected = id end
     elseif kind == 'DropdownButton' then
         menus[#menus + 1] = f
-        function f:GetArrowAtlas() return 'common-dropdown-classic-a-buttonDown' end
+    elseif kind == 'Frame' then
+        function f:CreateLine()
+            local line = { SetThickness = f.SetWidth, SetStartPoint = f.SetPoint, SetEndPoint = f.SetPoint }
+            function line:SetColorTexture(r, g, b) self.color = {r, g, b} end
+            strokes[#strokes + 1] = line
+            return line
+        end
     elseif kind == 'Button' then
         function f:SetHighlightTexture() end
         function f:LockHighlight() end
@@ -79,6 +85,17 @@ local db = { profiles = { Daily = profile, Raid = { base = {}, class = {}, chara
 SmartAddonManagerDB = db
 local closed, manager = false
 manager = ns.CreateManager(widgets.SmartAddonManagerWindow, function() closed = true; manager:Hide() end)
+local accent, repaint = {0.1, 0.9, 0.6}
+local function noop() end
+manager:Skin({
+    Button=noop, Font=noop, Dropdown=noop, EditBox=noop, ScrollBar=noop, Checkbox=noop,
+    GetAccentColor=function() return unpack(accent) end,
+    OnLooksChanged=function(callback) repaint = callback end,
+})
+assert(strokes[1].color[2] == 0.9 and strokes[2].color[3] == 0.6)
+accent = {0.7, 0.4, 0.1}
+repaint()
+assert(strokes[1].color[1] == 0.7 and strokes[2].color[2] == 0.4, 'More chevron must follow live skin color changes')
 manager:Open('Daily')
 toggle('Map')
 tabs.Classes()

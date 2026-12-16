@@ -379,12 +379,29 @@ function ns.CreateManager(parent, back)
     end)
 
     local moreMenu
-    -- Keep the arrow in the label so button skins can't strip it as background artwork.
-    local moreLabel = "More  |A:" .. picker:GetArrowAtlas() .. ":20:20|a"
-    local more = ns.Button(sidebar, moreLabel, 98, function(self)
+    local more = ns.Button(sidebar, "More", 98, function(self)
         MenuUtil.CreateContextMenu(self, moreMenu)
     end)
     more:SetPoint("BOTTOMRIGHT")
+    -- A child frame keeps the strokes separate from the button artwork replaced by skins.
+    local chevron = CreateFrame("Frame", nil, more)
+    chevron:SetSize(10, 6)
+    chevron:SetPoint("RIGHT", -10, 0)
+    local function stroke(x)
+        local line = chevron:CreateLine(nil, "OVERLAY")
+        line:SetThickness(1.6)
+        line:SetStartPoint("CENTER", chevron, x, 2)
+        line:SetEndPoint("CENTER", chevron, 0, -2.5)
+        return line
+    end
+    local left, right = stroke(-4.5), stroke(4.5)
+    local function colorChevron()
+        local r, g, b = 1, 0.82, 0
+        if skin then r, g, b = skin.GetAccentColor() end
+        left:SetColorTexture(r, g, b, 1)
+        right:SetColorTexture(r, g, b, 1)
+    end
+    colorChevron()
     local function loadProfiles(selected)
         local active = assignments[player] and assignments[player].name
         if not db.profiles[selected] then selected = active end
@@ -514,6 +531,8 @@ function ns.CreateManager(parent, back)
     end)
     function frame:Skin(theme)
         skin = theme
+        colorChevron()
+        skin.OnLooksChanged(colorChevron)
         for _, control in ipairs({ goBack, create, more, save, discard, review }) do skin.Button(control) end
         for _, text in ipairs({ title, heading, summary, shared, help, status, empty }) do skin.Font(text) end
         skin.Dropdown(picker)
