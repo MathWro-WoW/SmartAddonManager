@@ -378,10 +378,15 @@ function ns.CreateManager(parent, back)
         markSelection(row)
     end)
 
-    local more = CreateFrame("DropdownButton", nil, sidebar, "WowStyle1DropdownTemplate")
+    local moreMenu
+    local more = ns.Button(sidebar, "More", 98, function(self)
+        MenuUtil.CreateContextMenu(self, moreMenu)
+    end)
     more:SetPoint("BOTTOMRIGHT")
-    more:SetWidth(98)
-    more:SetDefaultText("More")
+    local arrow = more:CreateTexture(nil, "OVERLAY")
+    arrow:SetAtlas("common-dropdown-a-button")
+    arrow:SetSize(18, 18)
+    arrow:SetPoint("RIGHT", -5, 0)
     local function loadProfiles(selected)
         local active = assignments[player] and assignments[player].name
         if not db.profiles[selected] then selected = active end
@@ -472,7 +477,7 @@ function ns.CreateManager(parent, back)
             loadProfiles()
         end,
     }
-    more:SetupMenu(function(_, menu)
+    moreMenu = function(_, menu)
         if not profile then return end
         local function rename() StaticPopup_Show(nameDialog, ('Rename "%s".'):format(name)) end
         local function duplicate()
@@ -490,7 +495,7 @@ function ns.CreateManager(parent, back)
         menu:CreateButton("Duplicate…", guard, duplicate)
         menu:CreateButton("Replace Shared from Current Character…", guard, replace)
         menu:CreateButton("Delete…", guard, delete)
-    end)
+    end
 
     local title = label(sidebar, "GameFontNormal")
     title:SetPoint("TOPLEFT", 3, -41)
@@ -511,9 +516,8 @@ function ns.CreateManager(parent, back)
     end)
     function frame:Skin(theme)
         skin = theme
-        for _, control in ipairs({ goBack, create, save, discard, review }) do skin.Button(control) end
+        for _, control in ipairs({ goBack, create, more, save, discard, review }) do skin.Button(control) end
         for _, text in ipairs({ title, heading, summary, shared, help, status, empty }) do skin.Font(text) end
-        skin.Dropdown(more)
         skin.Dropdown(picker)
         skin.EditBox(search)
         skin.ScrollBar(scrollBar)

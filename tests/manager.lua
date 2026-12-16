@@ -28,6 +28,7 @@ function CreateFrame(kind, name, parent, template)
     elseif kind == 'DropdownButton' then
         menus[#menus + 1] = f
     elseif kind == 'Button' then
+        function f:CreateTexture() return { SetPoint = f.SetPoint, SetSize = f.SetSize, SetAtlas = f.SetWidth } end
         function f:SetHighlightTexture() end
         function f:LockHighlight() end
         function f:UnlockHighlight() end
@@ -46,6 +47,8 @@ local function choose(label, excluded)
     for _, dropdown in ipairs(menus) do
         if dropdown:IsShown() then dropdown:generate(menu) end
     end
+    MenuUtil.CreateContextMenu = function(owner, generate) generate(owner, menu) end
+    if buttons.More.enabled ~= false then click('More') end
     for text in pairs(items) do
         assert(not text:find("unknown", 1, true) and not text:find("legacy", 1, true))
         assert(not excluded or not text:find(excluded, 1, true))
