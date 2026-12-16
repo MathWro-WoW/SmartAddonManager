@@ -87,7 +87,13 @@ SmartAddonManagerDB = db
 flags = { Bags = true, Map = false, Meter = true }
 ns.ShowCreate({ Bags = false, Map = true })
 dialog.input:SetText("  Daily  ")
+local originalReload = ReloadUI
+function ReloadUI()
+    assert(dialog.shown and db.appliedProfiles.hero.name == "Daily", "reload after saving, before closing")
+    originalReload()
+end
 dialog.action:click()
+ReloadUI = originalReload
 local daily = db.profiles.Daily
 assert(not daily.base.Bags and daily.base.Map and daily.base.Meter and flags.Map and not flags.Bags)
 assert(cleared and reloads == 1 and db.appliedProfiles.hero.name == "Daily", "first creation activates the pending selection")
@@ -111,6 +117,21 @@ tracked = db.appliedProfiles.hero
 local rows
 
 flags.Map = false
+ns.ShowSave({})
+assert(dialog.list.rows.Map.check.checked and dialog.save.enabled and not dialog.action.enabled)
+dialog.list.rows.Map.check:click()
+assert(not dialog.save.enabled and not dialog.action.enabled and dialog.summary.text:find("Select"))
+assert(raid.base.Map and not flags.Map)
+ns.CloseDialogs()
+flags.Meter = true
+ns.ShowSave({})
+assert(not dialog.list.rows.Map.check.checked and not dialog.list.rows.Meter.check.checked)
+ns.CloseDialogs()
+flags.Map = true
+ns.ShowSave({})
+assert(dialog.list.rows.Meter.check.checked and dialog.save.enabled and not raid.class.MAGE.Meter)
+ns.CloseDialogs()
+flags.Map, flags.Meter = false, false
 tracked.localChanges = { Map = false }
 local edits = { Bags = false, Meter = true }
 ns.skin = { Shell=noop, Inset=noop, CloseButton=noop, Button=noop, StateButtonLabel=noop, EditBox=noop,
@@ -145,6 +166,8 @@ tracked.variant = "base"
 combat = true
 ns.ShowSave({ Bags = false })
 dialog.scope:pick("character")
+assert(not dialog.list.rows.Bags.check.checked, "matching Shared must not automatically pin Personal")
+dialog.list.rows.Bags.check:click()
 assert(not dialog.action.enabled)
 dialog.save:click()
 assert(raid.character.hero.Bags == false and flags.Bags and not cleared and tracked.variant == "base")
@@ -172,4 +195,42 @@ assert(not next(SmartAddonManagerDB.profiles) and not SmartAddonManagerDB.applie
 refused = nil
 dialog.action:click()
 assert(SmartAddonManagerDB.appliedProfiles.hero.name == "Retry" and not flags.Bags and reloads == 4)
+local retry = SmartAddonManagerDB.profiles.Retry
+flags.Map = false
+ns.ShowSave({ Map = true })
+assert(not dialog.save.enabled and not dialog.action.enabled, "restoring a lone choice must not pin an override")
+ns.CloseDialogs()
+ns.ShowSave({ Map = true, Bags = true })
+assert(not dialog.list.rows.Map.check.checked and dialog.list.rows.Bags.check.checked)
+dialog.save:click()
+assert(retry.character.hero.Bags and retry.character.hero.Map == nil and not flags.Map)
+
+ns.ShowSave({ Bags = true, Map = true, Meter = true }, "Retry", "character")
+local before = writes
+flags.Bags = true
+dialog.action:click()
+assert(dialog.shown and writes == before and not flags.Map and reloads == 4 and not retry.character.hero.Meter)
+dialog.action:click()
+assert(flags.Map and flags.Meter and flags.Bags and reloads == 5)
+
+ns.ShowCreate({})
+dialog.input:SetText("Updated")
+flags.Map = false
+dialog.action:click()
+assert(dialog.shown and not SmartAddonManagerDB.profiles.Updated)
+dialog.action:click()
+assert(not SmartAddonManagerDB.profiles.Updated.base.Map and reloads == 5)
+
+retry.base.Map = nil
+ns.ShowSave({ Bags = false, Map = true })
+dialog.list.rows.Map.check:click()
+flags.Meter = false
+before = writes
+dialog.action:click()
+assert(dialog.shown and writes == before and flags.Bags and not flags.Map)
+assert(dialog.list.rows.Bags.check.checked and not dialog.list.rows.Map.check.checked and not dialog.list.rows.Meter.check.checked)
+dialog.action:click()
+assert(not flags.Bags and not flags.Map and not flags.Meter and reloads == 6)
+assert(retry.character.hero.Bags == false and retry.character.hero.Map == nil and retry.character.hero.Meter)
+
 print("Dialog checks passed: create, combat, retry, targeted saves and overrides")

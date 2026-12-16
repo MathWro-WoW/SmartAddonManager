@@ -2,7 +2,7 @@ local addonName, ns = ...
 local title = "Smart Addon Manager"
 local shell, frame, manager, loginChanges, skin, db, catalog, character, class
 local edits, installed = {}, {}
-local previewName, previewVariant
+local previewName, previewVariant, restoring, manualEdits
 local changeRowHeight, footerHeight = 20, 72
 local confirmDialog = "SMARTADDONMANAGER_CONFIRM"
 local function appliedProfile()
@@ -54,16 +54,12 @@ function ns.SkinDropdown(theme, control)
     theme.OnLooksChanged(tint)
 end
 
-local function plainTitle(label)
-    return label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|r", "")
-end
-
 local function readInstalled()
     catalog = ns.ReadCatalog(character)
     installed = {}
     for name, info in pairs(catalog) do
         installed[#installed+1] = {
-            name = name, info = info, sortKey = plainTitle(info.title):lower(), searchName = name:lower(),
+            name = name, info = info, sortKey = ns.PlainTitle(info.title):lower(), searchName = name:lower(),
         }
     end
     table.sort(installed, function(a, b)
@@ -208,7 +204,7 @@ local function updateChangesPanel(panel, plan, source, keepScroll)
     local function addGroup(names, added)
         for _, name in ipairs(names) do
             local info = source[name]
-            local label = plainTitle(info.title)
+            local label = ns.PlainTitle(info.title)
             entries[#entries + 1] = { name = name, info = info, label = label, sortKey = label:lower(), added = added }
         end
     end
@@ -274,7 +270,8 @@ local function initializeRow(row, entry)
             if value == data.info.enabled then edits[data.name] = nil else edits[data.name] = value end
             refresh(true)
         end)
-        row.state = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        row.state = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        row.state:SetTextColor(0.8, 0.8, 0.8)
         row.state:SetPoint("RIGHT", -8, 0)
         row.title = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         row.title:SetPoint("LEFT", row.check, "RIGHT", 4, 0)
@@ -300,6 +297,22 @@ local function sourceLabel(profile, classKey, characterKey, name, className)
     return profile.base[name] and "Shared" or "Off by default"
 end
 
+local function filterInstalled(keepScroll)
+    local query = frame.search:GetText():lower()
+    local entries = installed
+    if query ~= "" then
+        entries = {}
+        for _, item in ipairs(installed) do
+            if item.sortKey:find(query, 1, true) or item.searchName:find(query, 1, true) then
+                entries[#entries+1] = item
+            end
+        end
+    end
+    frame.list:SetDataProvider(CreateDataProvider(entries), keepScroll and ScrollBoxConstants.RetainScrollPosition or nil)
+    frame.empty:SetShown(#entries == 0)
+    frame.empty:SetText(query == "" and "No addons to show." or "No matching addons.")
+end
+
 refresh = function(keepScroll)
     local assigned = appliedProfile()
     local target = previewName or (assigned and assigned.name)
@@ -313,9 +326,8 @@ refresh = function(keepScroll)
         status = (previewName and "Preview: " or "Using ") .. target .. "  ·  Shared" .. (classKey and " + " .. className or "")
             .. (characterKey and " + Personal" or "")
     end
-    local entries, count, differences, localCount = {}, 0, 0, 0
+    local count, differences, localCount = 0, 0, 0
     local canRestore = false
-    local query = frame.search:GetText():lower()
     for _, item in ipairs(installed) do
         local name, info = item.name, item.info
         local enabled = edits[name]
@@ -326,22 +338,19 @@ refresh = function(keepScroll)
         local deliberate = different and not previewName and assigned.localChanges and assigned.localChanges[name] == info.enabled
         if different then differences = differences + 1 end
         if deliberate then localCount = localCount + 1 end
-        if query == "" or item.sortKey:find(query, 1, true) or item.searchName:find(query, 1, true) then
-            local state = ""
-            if edits[name] ~= nil then
-                state = enabled and "Will be enabled" or "Will be disabled"
-            elseif different then
-                state = deliberate and (enabled and "Locally enabled" or "Locally disabled")
-                    or (enabled and "Off in profile" or "On in profile")
-            elseif profile then
-                state = sourceLabel(profile, classKey, characterKey, name, className)
-            end
-            entries[#entries+1] = { name=name, info=info, enabled=enabled, state=state }
+        item.enabled = enabled
+        if edits[name] ~= nil then
+            item.state = enabled and "Will be enabled" or "Will be disabled"
+        elseif different then
+            item.state = deliberate and (enabled and "Temporarily enabled" or "Temporarily disabled")
+                or (enabled and "Off in profile" or "On in profile")
+        elseif profile then
+            item.state = sourceLabel(profile, classKey, characterKey, name, className)
+        else
+            item.state = ""
         end
     end
-    frame.list:SetDataProvider(CreateDataProvider(entries), keepScroll and ScrollBoxConstants.RetainScrollPosition or nil)
-    frame.empty:SetShown(#entries == 0)
-    frame.empty:SetText(query == "" and "No addons to show." or "No matching addons.")
+    filterInstalled(keepScroll)
     frame.heading:SetText(("Installed Addons    %d of %d selected"):format(count, #installed))
     frame.activeProfileLabel:SetText(UnitName("player") .. " — " .. className .. "    " .. status)
     local first = not next(db.profiles)
@@ -365,7 +374,7 @@ refresh = function(keepScroll)
         frame.help:SetText("Installed addons match your profile.")
     else
         local other = differences - localCount
-        local localText = localCount == 1 and "1 local change" or localCount .. " local changes"
+        local localText = localCount == 1 and "1 temporary change" or localCount .. " temporary changes"
         local otherText = other == 1 and "1 other difference" or other .. " other differences"
         if localCount == 0 then
             frame.help:SetText(other == 1 and "1 difference from your profile" or other .. " differences from your profile")
@@ -375,6 +384,8 @@ refresh = function(keepScroll)
     end
     local plan = ns.PlanChanges(catalog, edits)
     local pending = #plan.enable + #plan.disable > 0
+    if not pending and not previewName then restoring = nil end
+    if previewName or restoring then manualEdits = canRestore else manualEdits = pending end
     local combat = InCombatLockdown()
     frame.apply:SetText(previewName and (pending and "Activate & Reload" or "Activate Profile") or "Apply & Reload")
     frame.apply:SetEnabled((pending and not combat) or (not pending and previewName ~= nil))
@@ -390,30 +401,47 @@ refresh = function(keepScroll)
     elseif previewName then
         summary = summary .. "No reload needed."
     end
-    if previewName and canRestore then summary = summary .. " Custom choices stay local." end
+    if previewName and canRestore then summary = summary .. " Edits won't change the profile." end
     frame.summary:SetText(summary)
     refreshChanges(plan)
 end
 
 function ns.RefreshMain(clearEdits)
-    if clearEdits then edits, previewName, previewVariant = {}, nil, nil end
+    if clearEdits then edits, previewName, previewVariant, restoring = {}, nil, nil, nil end
     if manager then manager:Hide() end
     frame:Show()
+    local previous = catalog
     readInstalled()
+    -- A preview represents a complete selection, even for rows that matched live flags.
+    if previewName or restoring then
+        for name, info in pairs(previous) do
+            if edits[name] == nil and catalog[name] and info.enabled ~= catalog[name].enabled then
+                edits[name] = info.enabled
+            end
+        end
+    end
     for name, value in pairs(edits) do
         if not catalog[name] or catalog[name].enabled == value then edits[name] = nil end
     end
     refresh()
 end
 
+local function refreshIfChanged()
+    if not ns.FlagsChanged(catalog, character) then return false end
+    ns.RefreshMain(false)
+    frame.summary:SetText("Your addons changed. Review the updated selection.")
+    return true
+end
+
 function ns.OpenCreate()
-    ns.ShowCreate(edits)
+    if not refreshIfChanged() then ns.ShowCreate(edits) end
 end
 
 function ns.StageRestore()
     local assigned = appliedProfile()
     local target = previewName or assigned.name
     local saved = ns.Resolve(db.profiles[target], ns.VariantLayers(previewVariant or assigned.variant, class, character))
+    restoring = not previewName
     edits = {}
     for name, info in pairs(catalog) do
         local enabled = saved[name] == true
@@ -423,8 +451,8 @@ function ns.StageRestore()
 end
 
 local function applySelection()
-    local live = ns.ReadCatalog(character)
-    local plan = ns.PlanChanges(live, edits)
+    if refreshIfChanged() then return end
+    local plan = ns.PlanChanges(catalog, edits)
     local reload = #plan.enable + #plan.disable > 0
     if reload then
         if InCombatLockdown() then return end
@@ -441,9 +469,9 @@ local function applySelection()
         end
     end
     if previewName then
-        ns.TrackProfile(db, character, previewName, live, previewVariant)
+        ns.TrackProfile(db, character, previewName, catalog, previewVariant)
         local tracked = db.appliedProfiles[character]
-        for name, info in pairs(live) do
+        for name, info in pairs(catalog) do
             local value = edits[name]
             if value == nil then value = info.enabled end
             if value ~= tracked.expected[name] then
@@ -452,22 +480,29 @@ local function applySelection()
             end
         end
     end
-    if reload then ReloadUI() else ns.RefreshMain(true) end
+    if not reload or not ns.RequestReload() then ns.RefreshMain(true) end
 end
 
 local function stageProfile(name, variant)
-    local assigned = appliedProfile()
-    if assigned and assigned.name == name and (assigned.variant or "character") == variant then
-        previewName, previewVariant = nil, nil
-    else
-        previewName, previewVariant = name, variant
+    local function stage()
+        local assigned = appliedProfile()
+        if assigned and assigned.name == name and (assigned.variant or "character") == variant then
+            previewName, previewVariant = nil, nil
+        else
+            previewName, previewVariant = name, variant
+        end
+        ns.StageRestore()
     end
-    ns.StageRestore()
+    if manualEdits then
+        confirm(('Discard your pending edits and preview "%s" (%s)?'):format(name, ns.VariantLabel(variant)), stage)
+    else
+        stage()
+    end
 end
 
 local function bulk(value)
     confirm((value and "Enable" or "Disable") .. " all managed addons, including hidden results? This replaces pending choices.", function()
-        edits = {}
+        edits, restoring = {}, nil
         for name, info in pairs(catalog) do
             if info.enabled ~= value then edits[name] = value end
         end
@@ -477,7 +512,7 @@ end
 
 local function manage()
     local function open()
-        edits, previewName, previewVariant = {}, nil, nil
+        edits, previewName, previewVariant, restoring = {}, nil, nil, nil
         local assigned = appliedProfile()
         if not manager then
             manager = ns.CreateManager(shell, function() ns.RefreshMain(false) end)
@@ -515,7 +550,10 @@ local function profileMenu(_, menu)
     end
     menu:CreateDivider()
     if previewName then
-        menu:CreateButton("Cancel Preview", function() ns.RefreshMain(true) end)
+        menu:CreateButton("Cancel Preview", function()
+            local function cancel() ns.RefreshMain(true) end
+            if manualEdits then confirm("Discard your pending edits and cancel the preview?", cancel) else cancel() end
+        end)
         return
     end
     menu:CreateButton("Create Profile…", ns.OpenCreate)
@@ -523,6 +561,7 @@ local function profileMenu(_, menu)
         menu:CreateButton("Stop Using Profile", function()
             confirm("Stop using " .. assigned.name .. "? Enabled addons will stay unchanged.", function()
                 ns.TrackProfile(db, character)
+                restoring = nil
                 refresh(true)
             end)
         end)
@@ -583,7 +622,7 @@ local function createWindow()
     frame.search = CreateFrame("EditBox", nil, frame, "SearchBoxTemplate")
     frame.search:SetSize(200,23)
     frame.search:SetPoint("TOPRIGHT",-22,-102)
-    frame.search:HookScript("OnTextChanged",function() if shell:IsShown() then refresh() end end)
+    frame.search:HookScript("OnTextChanged",function() if shell:IsShown() then filterInstalled() end end)
     frame.empty = frame:CreateFontString(nil,"ARTWORK","GameFontHighlight")
     frame.empty:SetPoint("CENTER")
     frame.list = CreateFrame("Frame",nil,frame,"WowScrollBoxList")
@@ -601,7 +640,7 @@ local function createWindow()
     action("Enable All",96,"BOTTOMLEFT",124,16,function() bulk(true) end)
     frame.discard = action("Discard",85,"BOTTOMLEFT",226,16,function() ns.RefreshMain(true) end)
     frame.save = action("Save to Profile…",150,"BOTTOMRIGHT",-190,16,function()
-        ns.ShowSave(edits, previewName, previewVariant)
+        if not refreshIfChanged() then ns.ShowSave(edits, previewName, previewVariant) end
     end)
     frame.apply = action("Apply & Reload",160,"BOTTOMRIGHT",-22,16,applySelection)
     shell:RegisterEvent("PLAYER_REGEN_DISABLED")

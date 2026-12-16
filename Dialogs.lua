@@ -18,10 +18,14 @@ local function source(name)
         if value ~= (r.saved[name] == true) then return "Pending" end
         return
     end
-    if r.edits[name] ~= nil then return "Pending" end
+    if r.edits[name] ~= nil then
+        if r.saved and r.edits[name] == (r.saved[name] == true) then return "Matches profile" end
+        return "Pending"
+    end
     if r.saved and (r.saved[name] == true) ~= live then
         local changes = r.tracked.localChanges
-        return changes and changes[name] == live and "Local" or "Different"
+        if changes and changes[name] == live then return "Temporary" end
+        return live and "Enabled outside profile" or "Off on this character"
     end
 end
 
@@ -32,6 +36,7 @@ end
 
 local function prepareSave()
     local r = request
+    local previous = r.selected
     r.rows, r.selected = {}, {}
     local pending = next(r.edits) ~= nil
     for name, info in pairs(r.catalog) do
@@ -40,8 +45,16 @@ local function prepareSave()
             local value = r.edits[name]
             if value == nil then value = info.enabled end
             r.rows[#r.rows + 1] = { name = name, value = value, origin = origin }
-            if origin == "Pending" or (not pending and origin == "Local") then r.selected[name] = value end
+            if previous then
+                if previous[name] == value then r.selected[name] = value end
+            elseif origin == "Pending" or (not pending and origin == "Temporary") then
+                r.selected[name] = value
+            end
         end
+    end
+    if not previous and #r.rows == 1 and r.rows[1].origin ~= "Matches profile" then
+        local row = r.rows[1]
+        r.selected[row.name] = row.value
     end
     table.sort(r.rows, function(a, b) return a.name < b.name end)
 end
@@ -73,7 +86,7 @@ local function previewSave()
                 local owner = personal and personal[name] ~= nil and "Personal" or "Class"
                 row.result = owner .. ": " .. (applicable and row.result or (enabled and "On" or "Off"))
             end
-        elseif row.origin == "Pending" then
+        elseif row.origin == "Pending" or row.origin == "Matches profile" then
             skipped = skipped + 1
         end
     end
@@ -84,9 +97,14 @@ local function previewSave()
     local audience = r.scope == "base" and "everyone using this profile"
         or r.scope == "class" and ("characters using " .. r.className .. " settings")
         or (UnitName("player") .. " only")
-    dialog.summary:SetText(("Save %d checked choices for %s."):format(count, audience))
+    dialog.action:SetText(r.variant and "Save & Activate" or "Save & Apply")
+    if count == 0 then
+        dialog.summary:SetText("Select the changes you want to save.")
+        dialog.note:SetText("")
+        return r.rows
+    end
+    dialog.summary:SetText(("Save %d %s for %s."):format(count, count == 1 and "change" or "changes", audience))
     if r.variant then
-        dialog.action:SetText("Save & Activate")
         local note = ("Activate: enable %d, disable %d. %s"):format(#r.plan.enable, #r.plan.disable,
             reload and "Reload required." or "No reload needed.")
         if skipped > 0 then note = note .. " Activation discards unchecked edits." end
@@ -104,9 +122,8 @@ local function previewSave()
         end
         dialog.note:SetText(text)
     else
-        dialog.note:SetText("No live changes to apply. Personal settings take priority over class, then Shared.")
+        dialog.note:SetText("Save Only updates the profile without changing which addons are enabled.")
     end
-    dialog.action:SetText("Save & Apply")
     return r.rows
 end
 
@@ -196,6 +213,14 @@ local function accept(saveOnly)
         ns.RefreshMain(false)
         return
     end
+    if ns.FlagsChanged(r.catalog, r.guid) then
+        ns.RefreshMain(false)
+        r.catalog = ns.ReadCatalog(r.guid)
+        if r.kind == "save" then prepareSave() end
+        preview()
+        dialog.status:SetText("Your addons changed. Review the updated selection.")
+        return
+    end
     local reload = not saveOnly and #r.plan.enable + #r.plan.disable > 0
     if r.kind == "save" and not next(r.selected) then return end
     if not saveOnly and r.kind == "save" then
@@ -236,9 +261,9 @@ local function accept(saveOnly)
         if r.kind == "create" then ns.Capture(r.db.profiles, r.name, r.catalog, r.edits) end
         if not saveOnly then ns.TrackProfile(r.db, r.guid, r.name, r.catalog, r.scope) end
     end
+    if reload then ns.RequestReload() end
     ns.CloseDialogs()
     ns.RefreshMain(not saveOnly)
-    if reload then ReloadUI() end
 end
 
 local function bindRow(row, entry)
@@ -252,11 +277,11 @@ local function bindRow(row, entry)
         end)
         row.title = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         row.title:SetPoint("LEFT", 32, 0)
-        row.title:SetPoint("RIGHT", -235, 0)
         row.title:SetJustifyH("LEFT")
         row.title:SetWordWrap(false)
         row.origin = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         row.origin:SetPoint("RIGHT", -138, 0)
+        row.title:SetPoint("RIGHT", row.origin, "LEFT", -8, 0)
         row.result = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         row.result:SetPoint("RIGHT", -4, 0)
         row:EnableMouse(true)
@@ -427,7 +452,7 @@ local function show(kind, edits, name, variant)
     if ns.skin and not f.skinned then skinDialog(f, ns.skin) end
     f.TitleText:SetText(creating and "Create Profile" or "Save Changes to Profile")
     f.heading:SetText(creating and "Profile name" or "Profile")
-    f.destination:SetText("Save checked choices for")
+    f.destination:SetText("Save changes for")
     f.destination:SetShown(not creating)
     f.profile:SetShown(not creating)
     f.profile:SetEnabled(not variant)

@@ -54,6 +54,7 @@ function CreateFrame(kind, name, parent, template)
     function frame:SetScript(script, handler) self[script] = handler end
     function frame:CreateFontString()
         return { SetPoint = function() end, SetJustifyH = function() end, SetWordWrap = function() end,
+            SetAlpha = function(self, alpha) self.alpha = alpha end,
             SetText = function(self, text) self.text = text end, SetTextColor = function() end }
     end
     frame.SetPoint, frame.SetWidth, frame.SetHeight, frame.SetClampedToScreen, frame.EnableMouse =
@@ -174,7 +175,7 @@ local function setup()
     personal = { base = { Bags = true }, class = { PALADIN = { PallyPower = true, PaladinLib = true } },
         character = { paladin = { Gather = true } } }
     SmartAddonManagerDB = { selected = "Another", profiles = { Daily = personal, Another = { base = {}, class = {}, character = {} } },
-        appliedProfiles = { paladin = { name = "Daily", seen = { Bags = true, PallyPower = true, Gather = true, Old = true } } } }
+        appliedProfiles = { paladin = { name = "Daily", seen = { Bags = true, PallyPower = true, Gather = true, Old = true, DisabledNew = true } } } }
     enabled = { Bags = true, PallyPower = true, Gather = true, Old = true, MapPins = true, PaladinLib = true }
     installed = { "Bags", "PallyPower", "Gather", "Old", "MapPins", "PaladinLib", "DisabledNew" }
     reloads, addonWrites, inCombat, rejected = 0, 0, false, nil
@@ -192,6 +193,7 @@ assert(characters and characters.untracked.name == "Tester" and characters.untra
 
 setup()
 enabled.Old, enabled.MapPins = false, false
+SmartAddonManagerDB.appliedProfiles.paladin.seen.MapPins = true
 login()
 local assignment = SmartAddonManagerDB.appliedProfiles.paladin
 assert(ns.ApplyLocal(SmartAddonManagerDB, guid, { disable = { "Bags" }, enable = { "Old" } }))
@@ -204,11 +206,20 @@ enabled.NewPins = true
 login(nil, true)
 assert(review.shown and review.list.rows.NewPins and not review.list.rows.Old and not popup,
     "only unrelated changes should prompt on reload")
+assert(not review.disable.enabled)
+local heading = review.destinationLabel
+local fullAlpha = heading.alpha
+review.list.rows.NewPins.check:click()
+assert(not review.scope.enabled and heading.alpha < fullAlpha)
+review.list.rows.NewPins.check:click()
+assert(review.scope.enabled and heading.alpha == fullAlpha)
+review.list.rows.NewPins.check:click()
+assert(review.disable.enabled and not review.add.enabled and not review.keep.enabled and enabled.NewPins)
 review.disable:click()
 login(nil, true)
 assert(not popup and enabled.Old and not enabled.Bags, "restoring another addon must preserve local edits")
 login()
-assert(popup and popup.changes == "- Old|+ Bags" and popup.text:find("local", 1, true),
+assert(popup and popup.changes == "- Old|+ Bags" and popup.text:find("temporary", 1, true),
     "next character login must identify and offer to restore both local edits")
 click("OnAccept")
 assert(enabled.Bags and not enabled.Old)
@@ -256,12 +267,18 @@ personal.character.paladin.NewPins = false
 login()
 assert(review.list.rows.NewPins and not review.list.rows.MapPins, "separate new installs from known changes")
 assert(review.scope.menu.base.enabled, "an inactive exclusion must not block saving to Shared")
+assert(review.scope.menu.base.selected, "Shared-only assignments should start on Shared")
 review.scope.menu.class.pick()
 review.add:click()
 assert(personal.class.PALADIN.NewPins and not personal.base.NewPins and enabled.NewPins and addonWrites == 0,
     "saving to another variant may change the saved layer but must not switch variants or change live addon flags")
-assert(popup and not popup.canAdd and popup.changes == "- MapPins|- NewPins",
-    "saving to a different variant must not remove the addon from the active variant's restore preview")
+assert(popup and not popup.canAdd and popup.changes == "- MapPins",
+    "saving outside the active settings must not immediately ask to undo the new addon")
+click("OnAccept")
+login(nil, true)
+assert(enabled.NewPins and not popup and not review)
+login()
+assert(popup and popup.changes == "- NewPins" and popup.text:find("temporary", 1, true))
 
 setup()
 guid = "returning-alt"
@@ -294,12 +311,14 @@ assert(not popup, "another character's profile or the last browsed profile must 
 login()
 assert(review.shown and review.list.rows.MapPins.check.checked and review.summary.text:find("Daily", 1, true))
 assert(not review.list.rows.Old and not popup, "a known difference is not a new addon")
-review.later:click()
+review:Hide()
+flushTimers()
 assert(popup and popup.changes == "- Old" and not popup.text:find("updated", 1, true))
 click("OnCancel")
 assert(not popup and addonWrites == 0 and reloads == 0 and not personal.base.MapPins)
 login()
-assert(review.shown and review.list.rows.MapPins, "Not Now returns at the next login")
+assert(review.shown and review.list.rows.MapPins, "closing defers the review to the next login")
+review.list.rows.MapPins.check:click()
 review.disable:click()
 assert(not enabled.MapPins and enabled.Old and enabled.PallyPower and enabled.Gather and enabled.PaladinLib and reloads == 1,
     "disabling new addons must not restore unrelated differences")
@@ -340,6 +359,8 @@ installed[#installed + 1] = "SecondAddon"
 enabled.SecondAddon = true
 login()
 assert(review.list.rows.MapPins.check.checked and review.list.rows.SecondAddon.check.checked)
+assert(review.scope.menu.character.selected, "legacy assignments include Personal")
+review.scope.menu.base.pick()
 review.add:click()
 assert(personal.base.MapPins and personal.base.SecondAddon and not personal.base.Old
     and popup and popup.changes == "- Old" and not popup.canAdd and addonWrites == 0,
@@ -358,17 +379,21 @@ review.list.rows.SecondAddon.check:click()
 review.keep:click()
 assert(review.shown and review.list.rows.SecondAddon and not review.list.rows.MapPins
     and not personal.base.MapPins and personal.character.paladin.MapPins == false)
+assert(not review.list.rows.SecondAddon.check.checked and review.disable.enabled)
+review.list.rows.SecondAddon.check:click()
+review.scope.menu.base.pick()
 review.add:click()
 assert(enabled.MapPins and personal.base.SecondAddon and popup.changes == "- Old" and addonWrites == 0)
 click("OnAccept")
 login(nil, true)
 assert(not popup and enabled.MapPins, "restoring another difference must preserve an intentional local addition")
 login()
-assert(popup and not popup.canAdd and popup.changes == "- MapPins" and popup.text:find("local", 1, true),
+assert(popup and not popup.canAdd and popup.changes == "- MapPins" and popup.text:find("temporary", 1, true),
     "kept installations become local changes, not repeated new-install prompts")
 
 setup()
 enabled.MapPins, enabled.Old = false, false
+SmartAddonManagerDB.appliedProfiles.paladin.seen.MapPins = true
 login()
 assert(ns.ApplyLocal(SmartAddonManagerDB, guid, { disable = { "Bags" }, enable = {} }))
 personal.base.Old = true
@@ -381,7 +406,7 @@ review.keep:click()
 assert(popup and popup.changes == "+ Old" and popup.text:find("updated", 1, true) and popup.canAdd,
     "only a confirmed update should be in the update plan alongside local changes and unknown drift")
 click("OnAlt")
-menu["Local changes"].pick()
+menu["Temporary changes"].pick()
 flushTimers()
 assert(popup and popup.changes == "+ Bags", "a mixed login must still offer restoration of earlier local edits")
 click("OnAlt")
@@ -404,7 +429,8 @@ installed[#installed + 1] = "Later"
 enabled.Later = true
 login(nil, true)
 assert(review.list.rows.Later and not review.list.rows.MapPins, "deferral must not hide another installation")
-review.later:click()
+review:Hide()
+flushTimers()
 login()
 assert(review.list.rows.Later and review.list.rows.MapPins, "all deferred installations return next login")
 ns.DismissLoginPrompt()
@@ -413,6 +439,7 @@ assert(not popup and not review, "opening the manager must dismiss both reviews 
 
 setup()
 enabled.MapPins, enabled.Old = false, false
+SmartAddonManagerDB.appliedProfiles.paladin.seen.MapPins = true
 login()
 installed = { "PallyPower", "Gather", "Old", "MapPins", "PaladinLib", "DisabledNew" }
 login()
@@ -431,6 +458,7 @@ assert(popup and not popup.canAdd and not popup.text:find("updated", 1, true),
 
 setup()
 enabled.MapPins = false
+SmartAddonManagerDB.appliedProfiles.paladin.seen.MapPins = true
 login()
 inCombat = true
 event("PLAYER_REGEN_DISABLED")
@@ -475,6 +503,7 @@ assert(not popup, "returning to Current Character must stop tracking that charac
 local function installPair()
     setup()
     enabled.Old, enabled.MapPins = false, false
+    SmartAddonManagerDB.appliedProfiles.paladin.seen.MapPins = true
     for _, name in ipairs({ "TellMeWhen", "TellMeWhen_Options" }) do
         installed[#installed+1], enabled[name] = name, true
     end
@@ -492,10 +521,13 @@ assert(rows.TellMeWhen.check.checked and rows.TellMeWhen_Options.check.checked)
 assert(rows.TellMeWhen_Options.label.text:find("TellMeWhen_Options", 1, true))
 rows.TellMeWhen_Options.check:click()
 rows.TellMeWhen.check:click()
-assert(not review.add.enabled and not review.keep.enabled and not review.disable.enabled)
+assert(not review.add.enabled and not review.keep.enabled and review.disable.enabled)
 rows.TellMeWhen.check:click()
+review.scope.menu.base.pick()
 review.add:click()
 assert(personal.base.TellMeWhen and not personal.base.TellMeWhen_Options and not review.list.rows.TellMeWhen)
+assert(not review.list.rows.TellMeWhen_Options.check.checked and enabled.TellMeWhen_Options)
+review.list.rows.TellMeWhen_Options.check:click()
 review.scope.menu.character.pick()
 review.add:click()
 assert(personal.character.paladin.TellMeWhen_Options and not personal.character.paladin.TellMeWhen
@@ -503,6 +535,7 @@ assert(personal.character.paladin.TellMeWhen_Options and not personal.character.
 
 EllesmereUI.RegisterSkin = function(_, callback) callback(theme) end
 installPair()
+review.list.rows.TellMeWhen_Options.check:click()
 inCombat = true
 event("PLAYER_REGEN_DISABLED")
 assert(not review.disable.enabled and review.keep.enabled and review.add.enabled)
@@ -510,7 +543,6 @@ review.disable:OnClick()
 assert(addonWrites == 0)
 inCombat = false
 event("PLAYER_REGEN_ENABLED")
-review.list.rows.TellMeWhen.check:click()
 review.disable:click()
 assert(enabled.TellMeWhen and not enabled.TellMeWhen_Options and addonWrites == 1 and reloads == 1)
 login(nil, true)
@@ -519,6 +551,8 @@ EllesmereUI = nil
 
 installPair()
 rejected = "TellMeWhen_Options"
+review.list.rows.TellMeWhen.check:click()
+review.list.rows.TellMeWhen_Options.check:click()
 review.disable:click()
 assert(not enabled.TellMeWhen and enabled.TellMeWhen_Options and not review.list.rows.TellMeWhen
     and review.list.rows.TellMeWhen_Options and reloads == 0)
@@ -532,8 +566,128 @@ for i = 1, 25 do
 end
 login()
 review.list.rows.Module25.check:click()
+review.scope.menu.base.pick()
 review.add:click()
-assert(personal.base.Module24 and not personal.base.Module25 and review.list.rows.Module25.check.checked)
-review.later:click()
+assert(personal.base.Module24 and not personal.base.Module25 and not review.list.rows.Module25.check.checked)
+review:Hide()
+flushTimers()
 assert(popup and popup.changes == "- Old" and addonWrites == 0)
+setup()
+enabled.Old = false
+installed[#installed+1] = "TellMeWhen"
+login()
+assert(review.list.rows.MapPins and not review.list.rows.TellMeWhen)
+review.add:click()
+assert(not review.list.rows.TellMeWhen.check.checked and review.disable.enabled and not review.add.enabled)
+review:Hide()
+flushTimers()
+login(nil, true)
+assert(not review and not popup)
+login()
+review.disable:click()
+login()
+assert(not review and not popup and addonWrites == 0 and reloads == 0 and not personal.base.TellMeWhen)
+table.remove(installed)
+login()
+installed[#installed+1] = "TellMeWhen"
+installed[#installed+1] = "TellMeWhen_Options"
+login()
+review.list.rows.TellMeWhen.check:click()
+review.scope.menu.class.pick()
+inCombat = true
+event("PLAYER_REGEN_DISABLED")
+assert(not review.add.enabled and not review.keep.enabled and review.disable.enabled)
+review.add:OnClick()
+assert(addonWrites == 0 and not personal.class.PALADIN.TellMeWhen)
+inCombat = false
+event("PLAYER_REGEN_ENABLED")
+rejected = "TellMeWhen"
+review.add:click()
+assert(not personal.class.PALADIN.TellMeWhen and reloads == 0 and review.list.rows.TellMeWhen.check.checked)
+rejected = nil
+review.add:click()
+assert(enabled.TellMeWhen and personal.class.PALADIN.TellMeWhen and not personal.base.TellMeWhen and reloads == 1)
+login(nil, true)
+assert(not review.list.rows.TellMeWhen and not review.list.rows.TellMeWhen_Options.check.checked)
+assert(review.scope.menu.class.selected, "keep the chosen class for the rest of the batch across reload")
+review.list.rows.TellMeWhen_Options.check:click()
+review.keep:click()
+assert(enabled.TellMeWhen_Options and not personal.base.TellMeWhen_Options and reloads == 2)
+login(nil, true)
+assert(not review and not popup)
+login()
+assert(popup and popup.changes == "- TellMeWhen Options")
+setup()
+enabled.Old, enabled.MapPins = false, false
+login()
+review.list.rows.MapPins.check:click()
+review.scope.menu.class.pick()
+local originalReload = ReloadUI
+function ReloadUI()
+    reloads = reloads + 1
+    assert(review.shown and enabled.MapPins and personal.class.PALADIN.MapPins)
+    event("ADDON_ACTION_BLOCKED", "SmartAddonManager", "Reload()")
+end
+review.add:click()
+flushTimers()
+assert(not review.shown and reloads == 1 and addonWrites == 1)
+assert(popup and popup.text:find("/reload", 1, true), "blocked reload must give manual instructions")
+ReloadUI = originalReload
+setup()
+enabled.Old, enabled.MapPins = false, false
+installed[#installed+1] = "Options"
+login()
+review.list.rows.MapPins.check:click()
+review.scope.menu.class.pick()
+review.disable:click()
+assert(review.scope.menu.class.selected and review.list.rows.MapPins.check.checked)
+review.add:click()
+assert(personal.class.PALADIN.MapPins and not personal.base.MapPins and not enabled.Options)
+
+setup()
+local tracked = SmartAddonManagerDB.appliedProfiles.paladin
+tracked.variant = "class"
+enabled.Old, enabled.MapPins, enabled.Gather = false, false, false
+login()
+assert(review.scope.menu.class.selected)
+review.list.rows.MapPins.check:click()
+review.scope.menu.character.pick()
+review.add:click()
+login(nil, true)
+assert(enabled.MapPins and not popup and not review and tracked.variant == "class")
+login()
+assert(popup and popup.changes == "- MapPins" and popup.text:find("temporary", 1, true))
+
+setup()
+enabled.Old, enabled.MapPins = false, false
+SmartAddonManagerDB.appliedProfiles.paladin.seen.MapPins = true
+login()
+rejected = "PallyPower"
+assert(not ns.ApplyLocal(SmartAddonManagerDB, guid, { disable = { "Bags", "PallyPower" }, enable = { "Old" } }))
+assert(not enabled.Bags and enabled.PallyPower and enabled.Old)
+rejected = nil
+assert(ns.ApplyLocal(SmartAddonManagerDB, guid, { disable = { "PallyPower" }, enable = {} }))
+login(nil, true)
+assert(not popup and not review, "successful temporary writes must survive a partial failure and retry")
+login()
+assert(popup.changes == "- Old|+ Bags|+ PallyPower" and popup.text:find("temporary", 1, true))
+
+setup()
+SmartAddonManagerDB.appliedProfiles.paladin.seen.MapPins = true
+login()
+enabled.Old = false
+click("OnAccept")
+assert(addonWrites == 0 and reloads == 0 and popup.changes == "- MapPins")
+click("OnAccept")
+assert(not enabled.MapPins and addonWrites == 1 and reloads == 1)
+
+installPair()
+review.scope.menu.class.pick()
+enabled.TellMeWhen_Options = false
+review.add:click()
+assert(not personal.class.PALADIN.TellMeWhen and review.list.rows.TellMeWhen and not review.list.rows.TellMeWhen_Options)
+review.add:click()
+assert(personal.class.PALADIN.TellMeWhen and not personal.class.PALADIN.TellMeWhen_Options)
+assert(not review.list.rows.TellMeWhen_Options.check.checked and addonWrites == 0)
+
 print("Login tests passed: separate modules, scopes, skins, batches, mixed reviews, deferral, combat and retry")

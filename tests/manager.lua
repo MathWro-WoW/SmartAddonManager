@@ -35,8 +35,6 @@ function CreateFrame(kind, name, parent, template)
             self.highlight:SetTexture(path)
         end
         function f:GetHighlightTexture() return self.highlight end
-        function f:LockHighlight() end
-        function f:UnlockHighlight() end
     end
     return f
 end
@@ -85,7 +83,12 @@ manager = ns.CreateManager(widgets.SmartAddonManagerWindow, function() closed = 
 local accent, repaint, selectedTabs = {0.1, 0.9, 0.6}, {}, {}
 local function noop() end
 manager:Open('Daily')
-assert(not widgets.profiles.rows.Daily.selection and not buttons.More.menuArrow)
+local native = widgets.profiles.rows
+assert(native.Daily.selection.shown and native.Daily.stripe.shown and not buttons.More.menuArrow)
+assert(not native.Raid.selection.shown and not native.Raid.stripe.shown)
+native.Raid.pick:OnClick()
+assert(native.Raid.stripe.shown and not native.Daily.selection.shown)
+native.Daily.pick:OnClick()
 local theme = {
     Button=noop, Font=noop, Dropdown=noop, EditBox=noop, ScrollBar=noop, Checkbox=noop,
     GetAccentColor=function() return unpack(accent) end,

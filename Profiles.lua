@@ -15,6 +15,17 @@ function ns.ReadCatalog(character)
     return catalog
 end
 
+function ns.FlagsChanged(catalog, character)
+    for name, info in pairs(catalog) do
+        if (C_AddOns.GetAddOnEnableState(name, character) > 0) ~= info.enabled then return true end
+    end
+    return false
+end
+
+function ns.PlainTitle(label)
+    return label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|r", "")
+end
+
 function ns.ProfileName(profiles, input)
     local name = input:match("^%s*(.-)%s*$")
     if name == "" or name:find("[|%c]") then return end
@@ -114,10 +125,9 @@ function ns.Resolve(profile, class, character, editScope, edits)
     return result
 end
 
-function ns.PlanChanges(catalog, edits, effective)
+function ns.PlanChanges(catalog, edits)
     local plan = { enable = {}, disable = {}, missing = {} }
     for addon, enabled in pairs(edits) do
-        if enabled == inherit then enabled = effective and effective[addon] == true or false end
         local info = catalog[addon]
         if info then
             if info.enabled ~= enabled then

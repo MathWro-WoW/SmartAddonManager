@@ -119,18 +119,9 @@ local stored = {
 local live = { Bags = { enabled = true }, Questie = { enabled = false }, PallyPower = { enabled = false },
     GatherMate = { enabled = false }, Unrelated = { enabled = true } }
 local planChanges = assert(ns.PlanChanges, "one-off apply needs a plan for only the edited addons")
-local edits = { Bags = ns.INHERIT, GatherMate = true }
-local oneOff = planChanges(live, edits, ns.Resolve(stored, nil, nil, "base", edits))
+local oneOff = planChanges(live, { Bags = false, GatherMate = true })
 assert(table.concat(oneOff.enable, ",") == "GatherMate" and table.concat(oneOff.disable, ",") == "Bags",
-    "applying baseline edits must not change unrelated live flags")
-edits = { Questie = ns.INHERIT, Bags = false }
-oneOff = planChanges(live, edits, ns.Resolve(stored, "PALADIN", nil, "class", edits))
-assert(table.concat(oneOff.enable, ",") == "Questie" and table.concat(oneOff.disable, ",") == "Bags",
-    "applying class edits must honor both Inherit and an explicit off switch")
-edits = { PallyPower = ns.INHERIT }
-oneOff = planChanges(live, edits, ns.Resolve(stored, "PALADIN", character, "character", edits))
-assert(table.concat(oneOff.enable, ",") == "PallyPower" and #oneOff.disable == 0,
-    "applying character Inherit must use the saved class value")
+    "one-off changes must leave unrelated addons alone")
 oneOff = planChanges(live, { Bags = true, Questie = false })
 assert(#oneOff.enable + #oneOff.disable == 0, "matching direct edits must not write addon flags")
 local original = ns.Resolve(stored, "PALADIN", character)

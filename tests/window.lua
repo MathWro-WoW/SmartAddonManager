@@ -215,6 +215,47 @@ click('Activate Profile')
 assert(save.shown and not save.enabled and db.appliedProfiles.hero.variant == 'character' and reloads == 4,
     'matching personal settings need activation but no reload or save')
 db.profiles.Raid = { base = { Bags=true, Meter=true, Missing=true }, class={ MAGE={ Meter=false } }, character={ hero={ Map=true } } }
+dialogs[1] = nil
+toggle('Meter')
+click('Switch Profile')
+choices.Raid()
+assert(dialogs[1] and not widgets.list.rows.Map.check.checked, 'wait for confirmation before replacing direct edits')
+dialogs[1] = nil -- cancel
+assert(not widgets.list.rows.Meter.check.checked and save.enabled)
+click('Switch Profile')
+choices.Raid()
+confirm = assert(dialogs[1])
+dialogs[1] = nil
+confirm.definition.OnAccept(nil,confirm.data)
+assert(widgets.list.rows.Map.check.checked and not save.enabled)
+click('Switch Profile')
+flyouts.Raid.Shared()
+assert(not dialogs[1], 'browsing without manual edits must stay immediate')
+toggle('Bags')
+widgets.search:SetText('Meter'); widgets.search:OnTextChanged()
+assert(not widgets.list.rows.Bags and widgets.list.rows.Meter and save.enabled)
+click('Switch Profile')
+choices.Daily()
+assert(dialogs[1], 'hidden preview adjustments must still be protected')
+dialogs[1] = nil
+widgets.search:SetText(''); widgets.search:OnTextChanged()
+assert(not widgets.list.rows.Bags.check.checked)
+click('Switch Profile')
+choices['Cancel Preview']()
+assert(dialogs[1] and not widgets.list.rows.Bags.check.checked)
+confirm = dialogs[1]
+dialogs[1] = nil
+confirm.definition.OnAccept(nil,confirm.data)
+assert(widgets.list.rows.Bags.check.checked and not save.enabled)
+click('Switch Profile')
+choices.Raid()
+flags.Map = true
+click('Activate & Reload')
+assert(db.appliedProfiles.hero.name == 'Daily' and reloads == 4 and flags.Meter,
+    'an outside change must update the activation preview before applying')
+assert(widgets.list.rows.Map.check.checked and not widgets.list.rows.Meter.check.checked)
+flags.Map = false
+click('Discard')
 click('Switch Profile')
 assert(flyouts.Daily.active and not flyouts.Raid.active)
 assert(flyouts.Daily.checked['Shared + Class + Personal'])

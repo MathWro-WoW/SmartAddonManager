@@ -19,14 +19,13 @@ function ns.CreateAddonReview(respond)
     local name = "SmartAddonManagerNewAddons"
     local f = CreateFrame("Frame", name, UIParent, "BasicFrameTemplateWithInset")
     f:Hide()
-    f:SetSize(540, 286)
+    f:SetSize(540, 262)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     table.insert(UISpecialFrames, name)
-    f.TitleText:SetText("New addons detected")
-    local target, scope, skin
+    local target, skin
 
     local function label(anchor, y, font)
         local text = f:CreateFontString(nil, "ARTWORK", font)
@@ -36,18 +35,18 @@ function ns.CreateAddonReview(respond)
         return text
     end
     f.summary = label("TOP", -40, "GameFontHighlight")
-    local question = label("BOTTOM", 150, "GameFontNormal")
-    question:SetText("Who should use the checked addons?")
-    local note = label("BOTTOM", 79, "GameFontHighlightSmall")
+    f.destinationLabel = label("BOTTOM", 126, "GameFontNormal")
+    f.destinationLabel:SetText("Add to profile for:")
+    local note = label("BOTTOM", 56, "GameFontHighlightSmall")
 
     local function scopeMenu(_, menu)
         if not target then return end
         local player = target.player
         local class, guid = ns.VariantLayers(target.tracked.variant, player.class, target.character)
-        local function selected(value) return scope == value end
+        local function selected(value) return target.scope == value end
         local function choose(value)
             if not target or not allowed(target, value) then return end
-            scope = value
+            target.scope = value
             f:UpdateActions()
         end
         menu:CreateRadio("Shared — Everyone using " .. target.tracked.name, selected, choose, "base"):SetEnabled(allowed(target, "base"))
@@ -55,44 +54,61 @@ function ns.CreateAddonReview(respond)
         menu:CreateRadio("Personal: " .. player.name .. (guid and "" or " (not included)"), selected, choose, "character")
     end
     f.scope = ns.Dropdown(f, 496, scopeMenu)
-    f.scope:SetPoint("BOTTOMLEFT", 22, 118)
+    f.scope:SetPoint("BOTTOMLEFT", 22, 94)
 
     function f:UpdateActions(message)
         if not target then return end
-        local any = false
+        local checked, unchecked = false, false
         for _, entry in ipairs(target.entries) do
-            if entry.checked then any = true; break end
+            if entry.checked then checked = true else unchecked = true end
         end
-        local canSave = any and allowed(target, scope)
-        self.add:SetEnabled(canSave)
-        self.keep:SetEnabled(any)
-        self.disable:SetEnabled(any and not InCombatLockdown())
-        if not any then message = "Check at least one addon to continue."
-        elseif not canSave then message = "A more specific setting turns off a checked addon. Choose another destination."
-        elseif InCombatLockdown() then message = "You can save choices in combat, but can't disable addons until combat ends." end
-        note:SetText(message or "Keep Locally leaves checked addons on for this character without changing the profile.")
+        local canSave = checked and allowed(target, target.scope)
+        self.scope:SetEnabled(checked)
+        self.destinationLabel:SetAlpha(checked and 1 or 0.5)
+        local combat = InCombatLockdown()
+        local blocked = target.disabled and combat
+        self.add:SetEnabled(canSave and not blocked)
+        self.keep:SetEnabled(checked and not blocked)
+        self.disable:SetEnabled(unchecked and (target.disabled or not combat))
+        if not message then
+            if checked and blocked then
+                message = "You can enable checked addons after combat."
+            elseif unchecked and combat and not target.disabled then
+                message = "You can disable unchecked addons after combat."
+            elseif checked and not canSave then
+                message = "A more specific setting turns off a checked addon. Choose another destination."
+            elseif target.disabled then
+                message = checked and "Enable & Reload turns on checked addons without changing your profile."
+                    or "Check addons to enable them, or keep them disabled."
+            elseif not checked then
+                message = "Disable & Reload turns off the unchecked addons on " .. target.player.name .. " only."
+            elseif unchecked then
+                message = "Keep or save the checked addons, or disable only the unchecked ones."
+            else
+                message = "Keep Enabled won't change your saved profile."
+            end
+        end
+        note:SetText(message)
     end
 
     local function submit(action)
-        if not target or (action == "disable" and InCombatLockdown()) then return end
+        if not target then return end
         if action == "add" then
-            if not allowed(target, scope) then return end
-            action = scope
+            action = target.scope
+            if not allowed(target, action) then return end
         end
         local names = {}
         for _, entry in ipairs(target.entries) do
-            if entry.checked then names[#names+1] = entry.name end
+            if (not entry.checked) == (action == "disable") then names[#names+1] = entry.name end
         end
         if #names > 0 then respond(target, action, names) end
     end
-    f.later = ns.Button(f, "Not Now", 110, function() f:Hide() end)
-    f.later:SetPoint("BOTTOMLEFT", 22, 48)
-    f.keep = ns.Button(f, "Keep Locally", 156, function() submit("local") end)
-    f.keep:SetPoint("BOTTOMLEFT", 140, 48)
-    f.add = ns.Button(f, "Add to Profile", 214, function() submit("add") end)
-    f.add:SetPoint("BOTTOMRIGHT", -22, 48)
-    f.disable = ns.Button(f, "Disable Checked & Reload", 230, function() submit("disable") end)
-    f.disable:SetPoint("BOTTOM", 0, 16)
+    f.disable = ns.Button(f, "Disable & Reload", 156, function() submit("disable") end)
+    f.disable:SetPoint("BOTTOMLEFT", 22, 16)
+    f.keep = ns.Button(f, "Keep Enabled", 148, function() submit("local") end)
+    f.keep:SetPoint("BOTTOMLEFT", 186, 16)
+    f.add = ns.Button(f, "Add to Profile", 176, function() submit("add") end)
+    f.add:SetPoint("BOTTOMRIGHT", -22, 16)
     f:SetScript("OnHide", function()
         local closing = target
         target = nil
@@ -110,7 +126,7 @@ function ns.CreateAddonReview(respond)
             row.check = CreateFrame("CheckButton", nil, row, "MinimalCheckboxTemplate")
             row.check:SetPoint("LEFT")
             row.check:SetScript("OnClick", function(self)
-                row:GetElementData().checked = self:GetChecked()
+                row:GetElementData().checked = not not self:GetChecked()
                 f.scope:GenerateMenu()
                 f:UpdateActions()
             end)
@@ -131,7 +147,7 @@ function ns.CreateAddonReview(respond)
     end
     f.list = CreateFrame("Frame", nil, f, "WowScrollBoxList")
     f.list:SetPoint("TOPLEFT", 22, -80)
-    f.list:SetPoint("BOTTOMRIGHT", -40, 174)
+    f.list:SetPoint("BOTTOMRIGHT", -40, 150)
     local bar = CreateFrame("EventFrame", nil, f, "MinimalScrollBar")
     bar:SetPoint("TOPLEFT", f.list, "TOPRIGHT", 4, 0)
     bar:SetPoint("BOTTOMLEFT", f.list, "BOTTOMRIGHT", 4, 0)
@@ -143,25 +159,42 @@ function ns.CreateAddonReview(respond)
     function f:Skin(theme)
         if skin then return end
         skin = theme
-        skin.Shell(self, { bottomBar = 76 })
+        skin.Shell(self, { bottomBar = 50 })
         skin.Inset(self.Inset)
         skin.CloseButton(self.CloseButton)
         skin.ScrollBar(bar)
         ns.SkinDropdown(skin, self.scope)
-        for _, button in ipairs({ self.add, self.keep, self.later, self.disable }) do ns.SkinButton(skin, button) end
-        for _, text in ipairs({ self.TitleText, self.summary, question, note }) do skin.Font(text) end
+        for _, button in ipairs({ self.add, self.keep, self.disable }) do ns.SkinButton(skin, button) end
+        for _, text in ipairs({ self.TitleText, self.summary, self.destinationLabel, note }) do skin.Font(text) end
         self.list:ForEachFrame(skinRow)
     end
 
-    function f:Open(request, message, skipped)
+    function f:Open(request, message, choices)
         target = request
         target.entries = {}
         for _, addon in ipairs(target.addons) do
-            target.entries[#target.entries+1] = { name = addon, info = target.catalog[addon], checked = not (skipped and skipped[addon]) }
+            local checked = not target.disabled
+            if choices and choices[addon] ~= nil then checked = choices[addon] end
+            target.entries[#target.entries+1] = { name = addon, info = target.catalog[addon], checked = checked }
         end
-        scope = allowed(target, "base") and "base" or allowed(target, "class") and "class" or "character"
-        self:SetSize(540, 254 + math.min(8, #target.entries) * 32)
-        self.summary:SetText(('Enabled addons not included in "%s":'):format(target.tracked.name))
+        local tracked = target.tracked
+        target.scope = tracked.pendingScope
+        if not target.scope or not allowed(target, target.scope) then
+            target.scope = tracked.variant or "character"
+        end
+        self:SetSize(540, 230 + math.min(8, #target.entries) * 32)
+        local single = #target.entries == 1
+        self.TitleText:SetText(single and "New addon detected" or "New addons detected")
+        local summary = single and 'This addon is enabled but not in your "%s" profile:'
+            or 'These addons are enabled but not in your "%s" profile:'
+        if target.disabled then
+            summary = single and 'This addon is disabled and not in your "%s" profile:'
+                or 'These addons are disabled and not in your "%s" profile:'
+        end
+        self.disable:SetText(target.disabled and "Keep Disabled" or "Disable & Reload")
+        self.keep:SetText(target.disabled and "Enable & Reload" or "Keep Enabled")
+        self.add:SetText(target.disabled and "Add to Profile & Reload" or "Add to Profile")
+        self.summary:SetText(summary:format(target.tracked.name))
         if ns.skin then self:Skin(ns.skin) end
         self.list:SetDataProvider(CreateDataProvider(target.entries))
         self.scope:GenerateMenu()

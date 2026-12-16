@@ -97,7 +97,8 @@ function ns.CreateManager(parent, back)
     end
 
     local function tintSelection(row)
-        local r, g, b = skin.GetAccentColor()
+        local r, g, b = 1, 0.82, 0
+        if skin then r, g, b = skin.GetAccentColor() end
         row.selection:SetColorTexture(r, g, b, 0.16)
         row.stripe:SetColorTexture(r, g, b, 1)
     end
@@ -119,14 +120,6 @@ function ns.CreateManager(parent, back)
             skin.Checkbox(row.check)
             ns.SkinButton(skin, row.reset)
         else
-            row.pick:UnlockHighlight()
-            row.pick:GetHighlightTexture():SetColorTexture(1, 1, 1, 0.06)
-            row.selection = row.pick:CreateTexture(nil, "BACKGROUND")
-            row.selection:SetAllPoints()
-            row.stripe = row.pick:CreateTexture(nil, "ARTWORK")
-            row.stripe:SetPoint("TOPLEFT")
-            row.stripe:SetPoint("BOTTOMLEFT")
-            row.stripe:SetWidth(2)
             tintSelection(row)
         end
     end
@@ -214,7 +207,7 @@ function ns.CreateManager(parent, back)
                     local title = info and info.title or addon
                     rows[#rows + 1] = {
                         name = addon, info = info, saved = layer and layer[addon],
-                        sortKey = title:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|r", ""):lower(),
+                        sortKey = ns.PlainTitle(title):lower(),
                         inherited = scope ~= "base" and inherited[addon],
                         source = classChoices and classChoices[addon] ~= nil and "Class" or "Shared",
                     }
@@ -369,14 +362,8 @@ function ns.CreateManager(parent, back)
     end
     local function markSelection(row)
         local selected = row:GetElementData().name == name
-        if row.selection then
-            row.selection:SetShown(selected)
-            row.stripe:SetShown(selected)
-        elseif selected then
-            row.pick:LockHighlight()
-        else
-            row.pick:UnlockHighlight()
-        end
+        row.selection:SetShown(selected)
+        row.stripe:SetShown(selected)
     end
     local profiles, profileBar
     profiles, profileBar = scrollList(sidebar, 68, 46, function(row, item)
@@ -384,6 +371,14 @@ function ns.CreateManager(parent, back)
             row.pick = CreateFrame("Button", nil, row)
             row.pick:SetAllPoints()
             row.pick:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+            row.pick:GetHighlightTexture():SetColorTexture(1, 1, 1, 0.06)
+            row.selection = row.pick:CreateTexture(nil, "BACKGROUND")
+            row.selection:SetAllPoints()
+            row.stripe = row.pick:CreateTexture(nil, "ARTWORK")
+            row.stripe:SetPoint("TOPLEFT")
+            row.stripe:SetPoint("BOTTOMLEFT")
+            row.stripe:SetWidth(2)
+            if not skin then tintSelection(row) end
             row.title = label(row.pick, "GameFontNormal")
             row.title:SetPoint("TOPLEFT", 7, -6)
             row.title:SetPoint("TOPRIGHT", -6, -6)

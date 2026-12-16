@@ -1,7 +1,7 @@
-local _, ns = ...
+local addonName, ns = ...
 local dialog = "SMARTADDONMANAGER_PROFILE_DRIFT"
 local current, dismissed, isReload
-local categories = { "Profile updates", "Other differences", "Local changes" }
+local categories = { "Profile updates", "Other differences", "Temporary changes" }
 
 local function savedChoices(profile, variant, character)
     local _, class = UnitClass("player")
@@ -22,20 +22,23 @@ end
 
 function ns.ApplyLocal(db, character, plan)
     local ok, message = ns.Apply(plan, character)
-    if not ok then return false, message end
     local tracked = db.appliedProfiles and db.appliedProfiles[character]
     if tracked and db.profiles[tracked.name] then
         local saved = savedChoices(db.profiles[tracked.name], tracked.variant, character)
         local changes = tracked.localChanges or {}
-        for _, name in ipairs(plan.enable) do
-            changes[name] = not saved[name] or nil
+        -- WoW can accept part of a batch. A retry only contains the outstanding flags.
+        local function record(names, enabled)
+            for _, name in ipairs(names) do
+                if ok or (C_AddOns.GetAddOnEnableState(name, character) > 0) == enabled then
+                    if (saved[name] == true) == enabled then changes[name] = nil else changes[name] = enabled end
+                end
+            end
         end
-        for _, name in ipairs(plan.disable) do
-            if saved[name] then changes[name] = false else changes[name] = nil end
-        end
+        record(plan.enable, true)
+        record(plan.disable, false)
         tracked.localChanges = next(changes) and changes or nil
     end
-    return true
+    return ok, message
 end
 
 local function active(target)
@@ -48,7 +51,7 @@ end
 local function deferReview(_, target)
     if not active(target) then return end
     local deferred = target.tracked.deferred or {}
-    for _, name in ipairs(target.addons) do deferred[name] = true end
+    for name in pairs(target.tracked.pending or {}) do deferred[name] = target.catalog[name].enabled end
     for _, plan in pairs(target.plans) do
         for _, name in ipairs(plan.enable) do deferred[name] = false end
         for _, name in ipairs(plan.disable) do deferred[name] = true end
@@ -64,10 +67,11 @@ function ns.DismissLoginPrompt()
     StaticPopup_Hide(dialog)
 end
 
-local function prune(choices, catalog, saved)
+local function prune(choices, catalog, saved, pending)
     if not choices then return end
     for name, enabled in pairs(choices) do
-        if not catalog[name] or catalog[name].enabled ~= enabled or (saved[name] == true) == enabled then
+        if not catalog[name] or catalog[name].enabled ~= enabled
+            or ((saved[name] == true) == enabled and not (pending and pending[name] ~= nil)) then
             choices[name] = nil
         end
     end
@@ -78,9 +82,14 @@ local function collectChanges(target)
     local tracked, catalog = target.tracked, target.catalog
     local saved = savedChoices(target.profile, tracked.variant, target.character)
     local inventory = tracked.expected or tracked.seen
-    local expected, pending = tracked.expected or {}, prune(tracked.pending, catalog, saved) or {}
+    local expected, pending = tracked.expected or {}, tracked.pending or {}
+    if not next(pending) then tracked.pendingScope = nil end
+    for name in pairs(pending) do
+        if not catalog[name] or saved[name] then pending[name] = nil end
+    end
+    local disabled = {}
     tracked.localChanges = prune(tracked.localChanges, catalog, saved)
-    tracked.deferred = prune(tracked.deferred, catalog, saved)
+    tracked.deferred = prune(tracked.deferred, catalog, saved, pending)
     for name in pairs(expected) do
         if not catalog[name] then expected[name] = nil end
     end
@@ -89,16 +98,17 @@ local function collectChanges(target)
         local differs = want ~= info.enabled
         local intentional = tracked.localChanges and tracked.localChanges[name] ~= nil
         local updated = differs and not intentional and expected[name] ~= nil and expected[name] ~= want
-        local new = differs and info.enabled and not intentional
-            and ((inventory and inventory[name] == nil) or pending[name])
+        local new = not want and not intentional
+            and ((inventory and inventory[name] == nil) or pending[name] == info.enabled)
         -- Keep evidence of an unaccepted update through deferral. False means known and off.
         if not updated then expected[name] = want end
-        pending[name] = new or nil
+        if new then pending[name] = info.enabled else pending[name] = nil end
         local deferred = tracked.deferred and tracked.deferred[name] ~= nil
         if new and not deferred then
-            target.addons[#target.addons + 1] = name
+            local list = info.enabled and target.addons or disabled
+            list[#list + 1] = name
         elseif differs and not (intentional and isReload) and not deferred then
-            local category = intentional and "Local changes" or updated and "Profile updates" or "Other differences"
+            local category = intentional and "Temporary changes" or updated and "Profile updates" or "Other differences"
             local plan = target.plans[category]
             if not plan then
                 plan = { enable = {}, disable = {}, missing = {} }
@@ -111,12 +121,16 @@ local function collectChanges(target)
     end
     tracked.seen, tracked.expected = nil, expected
     tracked.pending = next(pending) and pending or nil
+    if not tracked.pending then tracked.pendingScope = nil end
+    if #target.addons == 0 and #disabled > 0 then
+        target.addons, target.disabled = disabled, true
+    end
     table.sort(target.addons)
 end
 
 local handleInstall
 
-local function showPrompt(category, message, skipped)
+local function showPrompt(category, message, choices)
     if dismissed then return end
     local db = SmartAddonManagerDB
     local character = UnitGUID("player")
@@ -131,7 +145,7 @@ local function showPrompt(category, message, skipped)
         current = target
         target.player = db.characters[character]
         if not ns.newAddons then ns.newAddons = ns.CreateAddonReview(handleInstall) end
-        ns.newAddons:Open(target, message, skipped)
+        ns.newAddons:Open(target, message, choices)
         return
     end
     if target.groups == 0 then return end
@@ -145,8 +159,8 @@ local function showPrompt(category, message, skipped)
     local text = "Your enabled addons differ from " .. title .. "."
     if category == "Profile updates" then
         text = title .. " has been updated. Apply these changes to this character?"
-    elseif category == "Local changes" then
-        text = "You have local changes on " .. UnitName("player") .. ". Restore the settings from " .. title .. "?"
+    elseif category == "Temporary changes" then
+        text = "You have temporary changes on " .. UnitName("player") .. ". Restore the settings from " .. title .. "?"
     end
     if target.groups > 1 then
         text = text .. "\n\nOnly the changes below will apply. Choose Review to see other differences."
@@ -156,49 +170,96 @@ local function showPrompt(category, message, skipped)
     StaticPopup_Show(dialog, text, nil, target, ns.PrepareLoginChanges(target.plan, target.catalog))
 end
 
-local function refresh(category, message, skipped)
+local function refresh(category, message, choices)
     current = nil
     if ns.newAddons then ns.newAddons:Hide() end
     StaticPopup_Hide(dialog)
-    C_Timer.After(0, function() showPrompt(category, message, skipped) end)
+    C_Timer.After(0, function() showPrompt(category, message, choices) end)
+end
+
+local function reviewChoices(target)
+    local choices = {}
+    for _, entry in ipairs(target.entries) do choices[entry.name] = entry.checked end
+    return choices
+end
+
+local function refreshIfChanged(target)
+    if not ns.FlagsChanged(target.catalog, target.character) then return false end
+    local choices = target.entries and reviewChoices(target)
+    for name, enabled in pairs(target.tracked.pending or {}) do
+        local live = C_AddOns.GetAddOnEnableState(name, target.character) > 0
+        if live ~= enabled then
+            target.tracked.pending[name] = live
+            if choices then choices[name] = nil end
+        end
+    end
+    refresh(target.category, "Your addons changed. Review the updated list.", choices)
+    return true
 end
 
 handleInstall = function(target, action, names)
     if not active(target) then return end
     local tracked = target.tracked
-    if action == "disable" then
+    tracked.pendingScope = target.scope
+    if action ~= "later" and refreshIfChanged(target) then return end
+    if target.disabled and action == "disable" then
+        for _, name in ipairs(names) do tracked.pending[name] = nil end
+        refresh(nil, nil, reviewChoices(target))
+        return
+    end
+    local enabling = target.disabled and action ~= "later"
+    if enabling then
+        if InCombatLockdown() then return end
+        local ok, message = ns.Apply({ enable = names, disable = {} }, target.character)
+        if not ok then
+            local partial = false
+            for _, name in ipairs(names) do
+                if C_AddOns.GetAddOnEnableState(name, target.character) > 0 then
+                    tracked.pending[name], partial = true, true
+                end
+            end
+            if partial then refresh(nil, message, reviewChoices(target))
+            else ns.newAddons:UpdateActions(message) end
+            return
+        end
+    elseif action == "disable" then
         if InCombatLockdown() then return end
         local ok, message = ns.Apply({ enable = {}, disable = names }, target.character)
         if not ok then
-            local skipped = {}
-            for _, entry in ipairs(target.entries) do
-                if not entry.checked then skipped[entry.name] = true end
-            end
-            refresh(nil, message, skipped)
+            refresh(nil, message, reviewChoices(target))
             return
         end
         for _, name in ipairs(names) do tracked.pending[name] = nil end
         current = nil
+        ns.RequestReload()
         ns.newAddons:Hide()
-        ReloadUI()
         return
     end
 
     local key = action == "class" and target.player.class or action == "character" and target.character or nil
+    local class, guid = ns.VariantLayers(tracked.variant, target.player.class, target.character)
+    local temporary = action == "local" or (action == "class" and not class) or (action == "character" and not guid)
     for _, name in ipairs(names) do
-        if action == "local" or action == "later" then
+        if action ~= "local" and action ~= "later" then
+            ns.SetChoice(target.profile, action, key, name, true)
+        end
+        if action == "later" or temporary then
             tracked.deferred = tracked.deferred or {}
-            tracked.deferred[name] = true
-            if action == "local" then
+            tracked.deferred[name] = temporary or target.catalog[name].enabled
+            if temporary then
                 tracked.localChanges = tracked.localChanges or {}
                 tracked.localChanges[name] = true
             end
-        else
-            ns.SetChoice(target.profile, action, key, name, true)
         end
         if action ~= "later" then tracked.pending[name] = nil end
     end
-    refresh()
+    if enabling then
+        current = nil
+        ns.RequestReload()
+        ns.newAddons:Hide()
+    else
+        refresh(nil, nil, #names < #target.entries and reviewChoices(target) or nil)
+    end
 end
 
 local function review(popup, target)
@@ -228,6 +289,7 @@ StaticPopupDialogs[dialog] = {
     OnAccept = function(_, target)
         if not active(target) then return end
         if InCombatLockdown() then return true end
+        if refreshIfChanged(target) then return end
         local ok, message = ns.Apply(target.plan, target.character)
         if not ok then
             refresh(target.category, message)
@@ -240,9 +302,35 @@ StaticPopupDialogs[dialog] = {
         end
         target.plans[target.category] = nil
         deferReview(nil, target)
-        ReloadUI()
+        ns.RequestReload()
     end,
 }
+
+local manualReload = "SMARTADDONMANAGER_MANUAL_RELOAD"
+StaticPopupDialogs[manualReload] = {
+    text = "Your changes were saved, but WoW blocked the reload. Type /reload to finish applying them.",
+    button1 = OKAY, timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
+-- Restriction events fire synchronously. Keep the reload on the original click.
+local reloadEvents = CreateFrame("Frame")
+local blocked
+reloadEvents:SetScript("OnEvent", function(_, _, source, operation)
+    if source == addonName and (operation == "Reload()" or operation == "Reload" or operation == "C_UI.Reload") then
+        blocked = true
+    end
+end)
+
+function ns.RequestReload()
+    blocked = false
+    reloadEvents:RegisterEvent("ADDON_ACTION_BLOCKED")
+    reloadEvents:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+    ReloadUI()
+    reloadEvents:UnregisterEvent("ADDON_ACTION_BLOCKED")
+    reloadEvents:UnregisterEvent("ADDON_ACTION_FORBIDDEN")
+    if blocked then StaticPopup_Show(manualReload) end
+    return not blocked
+end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -260,7 +348,7 @@ events:SetScript("OnEvent", function(self, event, _, reloading)
         db.characters[character] = { name = UnitName("player"), realm = GetRealmName(), class = class, className = className }
         local tracked = db.appliedProfiles and db.appliedProfiles[character]
         isReload = reloading
-        if tracked and not reloading then tracked.deferred = nil end
+        if tracked and not reloading then tracked.deferred, tracked.pendingScope = nil, nil end
         showPrompt()
     else
         if ns.newAddons and ns.newAddons:IsShown() then ns.newAddons:UpdateActions() end
