@@ -81,6 +81,14 @@ end
 local function collectChanges(target)
     local tracked, catalog = target.tracked, target.catalog
     local saved = savedChoices(target.profile, tracked.variant, target.character)
+    -- Acknowledgements belong to this installation, not to the profile's enabled choices.
+    local keptDisabled = target.profile.keptDisabled
+    if keptDisabled then
+        for name in pairs(keptDisabled) do
+            if not catalog[name] then keptDisabled[name] = nil end
+        end
+        if not next(keptDisabled) then target.profile.keptDisabled = nil end
+    end
     local inventory = tracked.expected or tracked.seen
     local expected, pending = tracked.expected or {}, tracked.pending or {}
     if not next(pending) then tracked.pendingScope = nil end
@@ -100,6 +108,7 @@ local function collectChanges(target)
         local updated = differs and not intentional and expected[name] ~= nil and expected[name] ~= want
         local new = not want and not intentional
             and ((inventory and inventory[name] == nil) or pending[name] == info.enabled)
+            and (info.enabled or not (keptDisabled and keptDisabled[name]))
         -- Keep evidence of an unaccepted update through deferral. False means known and off.
         if not updated then expected[name] = want end
         if new then pending[name] = info.enabled else pending[name] = nil end
@@ -203,7 +212,12 @@ handleInstall = function(target, action, names)
     tracked.pendingScope = target.scope
     if action ~= "later" and refreshIfChanged(target) then return end
     if target.disabled and action == "disable" then
-        for _, name in ipairs(names) do tracked.pending[name] = nil end
+        local profile = target.profile
+        profile.keptDisabled = profile.keptDisabled or {}
+        for _, name in ipairs(names) do
+            profile.keptDisabled[name] = true
+            tracked.pending[name] = nil
+        end
         refresh(nil, nil, reviewChoices(target))
         return
     end

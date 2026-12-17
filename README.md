@@ -108,7 +108,7 @@ Smart Addon Manager detects newly installed addons and lets you decide where the
 - Add them to your shared setup.
 - Enable them for a specific class or character.
 - Keep them enabled temporarily.
-- Leave them disabled.
+- Choose **Keep Disabled** once per profile. Other characters using it won't be asked again about the same installation if it's also disabled for them.
 - Postpone the decision until your next login.
 
 Both enabled and disabled installations are detected, and each addon and its optional modules can be managed independently.

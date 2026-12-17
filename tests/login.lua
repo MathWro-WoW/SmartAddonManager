@@ -690,4 +690,45 @@ review.add:click()
 assert(personal.class.PALADIN.TellMeWhen and not personal.class.PALADIN.TellMeWhen_Options)
 assert(not review.list.rows.TellMeWhen_Options.check.checked and addonWrites == 0)
 
+-- One disabled installation can be new to several characters on the same profile.
+setup()
+enabled = { Bags = true }
+SmartAddonManagerDB.profiles.Another.base.Bags = true
+for _, alt in ipairs({ "paladin", "waiting", "fresh", "enabled", "other" }) do
+    guid = alt
+    ns.TrackProfile(SmartAddonManagerDB, alt, alt == "other" and "Another" or "Daily", ns.ReadCatalog(alt),
+        alt == "paladin" and "class" or "base")
+end
+installed[#installed+1] = "LootCouncil"
+login("waiting")
+review:Hide()
+flushTimers()
+enabled.PallyPower, enabled.PaladinLib = true, true
+login()
+assert(review.list.rows.LootCouncil, "closing the prompt must not decide for the profile")
+review.disable:click()
+login()
+assert(not review and not popup and addonWrites == 0 and reloads == 0)
+enabled.PallyPower, enabled.PaladinLib = false, false
+for _, alt in ipairs({ "waiting", "fresh", "waiting" }) do
+    login(alt)
+    assert(not review and not popup, "Keep Disabled must cover pending and unseen installs on the same profile")
+end
+login("other")
+assert(review.list.rows.LootCouncil, "another profile still gets its own decision")
+enabled.LootCouncil = true
+login("enabled")
+assert(review.list.rows.LootCouncil.check.checked, "an enabled install still needs review")
+enabled.LootCouncil = false
+personal.base.LootCouncil = true
+login("fresh")
+assert(not review and popup.changes == "+ LootCouncil", "Keep Disabled must not mask a later Shared update")
+personal.base.LootCouncil = nil
+table.remove(installed)
+login("fresh")
+installed[#installed+1] = "LootCouncil"
+login("fresh")
+assert(review.list.rows.LootCouncil and not review.list.rows.LootCouncil.check.checked,
+    "a recorded uninstall must clear the profile's earlier decision")
+
 print("Login tests passed: separate modules, scopes, skins, batches, mixed reviews, deferral, combat and retry")

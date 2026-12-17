@@ -28,7 +28,7 @@ Compare installed choices with the assigned configuration. Unassigned characters
 
 Review newly installed, enabled addons first, with one checkbox per folder. Add to Profile and Keep Enabled apply only to checked entries. Disable & Reload applies only to unchecked entries. Preserve unchecked rows for separate review after saving or keeping the others. Closing or pressing Escape postpones remaining installations until character login. Review profile updates, other differences and temporary changes separately; none of those actions may undo a new-addon decision.
 
-Review disabled installations after enabled ones. Keep Disabled acknowledges unchecked entries without writes to addon flags or profiles. Enabling checked entries requires a successful apply before saving or reloading. A recorded absence makes a reinstall new; saved enabled choices take the normal restore path.
+Review disabled installations after enabled ones. Keep Disabled acknowledges unchecked folders for the profile, including pending reviews on other characters. It never writes addon flags or creates class or personal exceptions. Only skip the installation prompt when the addon is off and the character's saved setup also wants it off. Forget the acknowledgement when the profile sees the addon missing. Enabling checked entries requires a successful apply before saving or reloading. A recorded absence makes a reinstall new; saved enabled choices take the normal restore path.
 
 Default to the most specific included setting and retain the chosen destination for remaining entries while valid, including across reloads. Saving to an unused setting leaves the addon temporarily enabled until the next character login review.
 

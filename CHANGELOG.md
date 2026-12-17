@@ -1,5 +1,9 @@
 # Smart Addon Manager changelog
 
+## Unreleased
+
+- **Keep Disabled** no longer asks each character on the same profile to review the same disabled installation. It doesn't turn off addons on other characters.
+
 ## 2.0.0 — 2026-12-16
 
 **You can now turn off an addon for one character without disconnecting from your profile.** Open **Esc → AddOns** or `/sam`, uncheck it and choose **Apply & Reload**. Your saved setup stays intact.

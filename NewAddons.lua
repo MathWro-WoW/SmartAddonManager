@@ -78,8 +78,8 @@ function ns.CreateAddonReview(respond)
             elseif checked and not canSave then
                 message = "A more specific setting turns off a checked addon. Choose another destination."
             elseif target.disabled then
-                message = checked and "Enable & Reload turns on checked addons without changing your profile."
-                    or "Check addons to enable them, or keep them disabled."
+                message = unchecked and "Keep Disabled remembers unchecked addons for this profile."
+                    or "Enable & Reload turns on checked addons without changing your profile."
             elseif not checked then
                 message = "Disable & Reload turns off the unchecked addons on " .. target.player.name .. " only."
             elseif unchecked then
