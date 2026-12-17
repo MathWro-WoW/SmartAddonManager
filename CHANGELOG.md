@@ -1,6 +1,6 @@
 # Smart Addon Manager changelog
 
-## Unreleased
+## 2.0.1 — 2026-12-17
 
 - **Keep Disabled** no longer asks each character on the same profile to review the same disabled installation. It doesn't turn off addons on other characters.
 
